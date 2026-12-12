@@ -1,0 +1,24 @@
+---
+description: Data integrity rules for salary, skills, demand, confidence and outlook computations
+globs: src/scout/analysis/**/*.py,src/scout/graph/nodes/merge*.py,src/scout/graph/nodes/finalize*.py,src/scout/render/**/*.py
+alwaysApply: false
+---
+
+# Analysis and data integrity
+
+Output quality is scored on "every number traces back to real postings". Rules:
+
+- Functions here are **pure and deterministic**: input postings/extractions -> output stats. No LLM, no I/O.
+- Every stat carries its sample size (`n`) and, for insights, a sample of supporting `posting_ids`.
+- Salary:
+  - Exclude `salary_is_predicted == "1"` from disclosed stats (report count excluded).
+  - Per posting use midpoint of min/max; `min == max` is a point value.
+  - Normalise to **annual** in **one currency** using per-currency magnitude thresholds defined in one table;
+    record each conversion as an assumption string.
+  - Drop outliers with IQR fences; report how many were dropped.
+  - `< 5` disclosed salaries -> no band, explicit "insufficient pay data".
+- Skills: canonicalise (alias map + normalisation), `set()` per posting, report count and share of analysed postings.
+- Percentiles via `statistics.quantiles(..., n=4, method="inclusive")` or numpy, consistently and in one helper.
+- Confidence and outlook thresholds are constants with a comment pointing to `docs/DECISIONS.md` (D9, D10).
+- Rendering (`render/markdown.py`) formats numbers only, never recomputes them. Currency formatting per locale
+  (INR lakh formatting optional), always state currency + period ("INR, annual").

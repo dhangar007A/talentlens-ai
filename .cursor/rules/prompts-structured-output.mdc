@@ -1,0 +1,28 @@
+---
+description: Prompt writing and Pydantic structured-output conventions for LLM calls
+globs: src/scout/prompts/**/*.py,src/scout/schemas/**/*.py,src/scout/llm.py,src/scout/graph/nodes/**/*.py
+alwaysApply: false
+---
+
+# Prompts and structured output
+
+## Schemas
+- Every field has `Field(description=...)`. The description is an instruction to the model, so make it specific.
+- Use `Literal[...]`/`Enum` for closed sets (confidence, outlook rating, dimension, country code).
+- Bound sizes with `min_length`/`max_length` (e.g. questions 1-3, title_variants 1-5).
+- Keep schemas strict-mode compatible (OpenAI json_schema): no free-form `dict[str, Any]`, explicit optionals.
+
+## Prompts (`src/scout/prompts/`)
+- One module per LLM step, exporting a `ChatPromptTemplate` or system string + a builder function.
+- Structure: role -> task -> rules -> input data (delimited, JSON) -> output expectations.
+- Feed data as compact JSON, not prose. Include only fields the step needs (token budget).
+- State hard rules explicitly, e.g. for the brief writer:
+  "Use ONLY numbers present in STATS. If a statistic is missing, say the data is insufficient. Do not estimate."
+- Ask for evidence: insights reference `posting_ids` from the supplied data.
+- Temperature 0. No few-shot examples longer than needed; one good example beats three mediocre ones.
+
+## Calling the model
+- Always via the factory in `src/scout/llm.py`: `get_structured_llm(Schema)` returns
+  primary `.with_structured_output(...)` + `.with_retry(...)` + `.with_fallbacks([...])`.
+- Wrap each LLM node in a final try/except that records a warning and uses a deterministic fallback, so the run never crashes.
+- Log token usage per node (useful for the write-up cost section).

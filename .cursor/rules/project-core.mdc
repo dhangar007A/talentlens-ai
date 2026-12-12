@@ -1,0 +1,32 @@
+---
+description: Core context and non-negotiable rules for the Talent Market Scout Agent assessment project
+alwaysApply: true
+---
+
+# Talent Market Scout Agent: core rules
+
+Project: LangGraph + LangChain HITL agent (OpenAI LLM, Adzuna jobs API, FastAPI + React UI) that produces an
+evidence-backed talent market brief. Full context in `AGENTS.md`; design in `docs/ARCHITECTURE.md`.
+
+## Before writing code
+- Find the current phase in `docs/IMPLEMENTATION_PLAN.md` and stay inside it. Don't build extras early.
+- Check `docs/SPEC.md` for the requirement ID you are implementing; tick it only when proven by a test or run.
+- Verify LangGraph/LangChain APIs against the installed package (`.venv/Lib/site-packages/...`) or official docs.
+  Do not guess signatures from memory.
+
+## Non-negotiables
+- Numbers come from deterministic code in `src/scout/analysis/`; the LLM never produces statistics.
+- Routing decisions are conditional edges with named router functions in `src/scout/graph/routing.py`.
+- No I/O or LLM calls before `interrupt()` inside a node.
+- LLM outputs consumed by code are Pydantic models via `with_structured_output`. Never parse free text.
+- Every external failure is caught and recorded in state (`warnings` / `fetch_log`), and the run continues or ends cleanly.
+- Secrets only in `.env`. Add new variables to `.env.example`. Never print or log keys.
+- Never `git add` the assessment PDF. Never commit `.env`, `.cache/`, `runs/`.
+
+## Keeping docs in sync
+- Design change -> update `docs/ARCHITECTURE.md` and append to `docs/DECISIONS.md` in the same change.
+- New Adzuna behaviour observed -> update `docs/ADZUNA_API.md`.
+
+## Explainability
+The author must explain every line live. Prefer plain, explicit code; avoid metaprogramming and deep inheritance.
+When generating a non-trivial file, end your reply with a 3-5 bullet "how this works" summary.

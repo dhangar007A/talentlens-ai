@@ -1,0 +1,20 @@
+---
+description: Frontend (Vite + React + TypeScript) conventions for the minimal HITL UI
+globs: frontend/**/*.ts,frontend/**/*.tsx,frontend/**/*.css
+alwaysApply: false
+---
+
+# Frontend conventions
+
+- Vite + React + TypeScript, function components + hooks. No state library; `useState`/`useReducer` suffice.
+- Styling: plain CSS modules or a single small stylesheet. No heavy UI kit. Clean and readable beats fancy.
+- All backend calls in `src/api.ts`, typed with interfaces mirroring `RunResponse`, interrupt payloads and
+  `MarketBrief` (`docs/ARCHITECTURE.md` §6, §10). Dev server proxies `/api` to `http://localhost:8000`.
+- UI is a state machine driven by `RunResponse.status` + `interrupt.type`:
+  `idle -> running -> (clarification | plan_review) -> running -> completed | failed`.
+- Clarification form: one input per question (+ option chips when `options` exist). Plan review: approve
+  button + editable fields (title variants, location, days, target count).
+- Brief view: summary, outlook badge, insight cards with confidence badge + evidence count, salary band,
+  top skills list, recommendations, collapsible run notes, buttons to download JSON and Markdown.
+- Persist an anonymous `user_id` in `localStorage` (for Store-backed preferences).
+- Always show loading and error states; never a blank screen on failure.

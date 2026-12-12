@@ -1,0 +1,73 @@
+# SPEC: Requirements Checklist
+
+Every requirement from the assessment, mapped to where it will live in code. Tick `[x]` only when it works
+end to end and has a test or a sample run proving it. Weights are from the evaluation rubric.
+
+## 1. Minimum bar (MUST HAVE). Failing any of these is a fail.
+
+- [ ] **M1** LangGraph `StateGraph` with a typed state schema explainable field by field. `src/scout/state.py`
+- [ ] **M2** Clarify pause uses `interrupt()` and resumes with `Command(resume=...)`. `graph/nodes/clarify.py`
+- [ ] **M3** Checkpointer (`MemorySaver` / `InMemorySaver`) so a paused run resumes on the same `thread_id`. `graph/builder.py`
+- [ ] **M4** Conditional edge #1: request clear? -> clarify **or** skip. `graph/routing.py::route_after_intake`
+- [ ] **M5** Conditional edge #2: enough postings? -> analyse **or** broaden + fetch again (max 2 retries). `graph/routing.py::route_after_coverage`
+- [ ] **M6** Adzuna exposed as a LangChain `@tool`, **bound to the model** (`bind_tools`); model decides the calls. `tools/jobs_tool.py`, `graph/nodes/fetch.py`
+- [ ] **M7** Brief produced via Pydantic models (`with_structured_output`), not parsed from free text. `schemas/brief.py`, `graph/nodes/brief.py`
+
+## 2. Agent behaviour (spec steps 1-6)
+
+- [ ] **S1 Intake:** role, location, optional seniority / work mode / currency stored in typed state.
+- [ ] **S2 Clarify:** ambiguous request -> 1-3 targeted questions -> resume at same point with answers in state.
+      Clear request skips the pause. Vague answer -> at most one follow-up round, then proceed with stated assumptions.
+- [ ] **S3 Plan + gather:** search plan (title variants, location, date range, target count) -> tool calls -> dedupe.
+      Too few postings -> broaden and retry (max 2) -> continue and **say so in the brief**.
+- [ ] **S4 Analyse:** demand & volume (count, recency, top employers); compensation (median, P25-P75, disclosure
+      share, one currency + period); skills (counted once per posting, variants merged). Batch when > 200 postings.
+- [ ] **S5 Brief (JSON + Markdown):** summary (2-3 sentences), insights (each with confidence tag + posting count),
+      recommendations (title, salary band, top skills), hiring outlook (exactly one + one-line reason),
+      run notes (questions + answers, postings analysed, assumptions).
+- [ ] **S6 Edge cases, no crash / no garbage:**
+  - [ ] > 200 postings (batching)
+  - [ ] niche role / small location (few postings, honest low confidence)
+  - [ ] vague request **and** vague answer to a clarifying question
+  - [ ] missing / inconsistent salary (hourly vs annual, none at all, Adzuna-predicted salaries)
+  - [ ] Adzuna rate limits (429), timeouts, 5xx, bad credentials, unsupported country
+
+## 3. Good to have (RECOMMENDED)
+
+- [ ] **G1** Minimal web UI that handles the pause(s). FastAPI + React in `src/scout/api/`, `frontend/`
+- [ ] **G2** Deployed app with a public link (Render, Docker)
+- [ ] **G3** Second pause: user approves or edits the search plan before fetching. `graph/nodes/review_plan.py`
+- [ ] **G4** Parallel batch analysis with the `Send` API. `graph/routing.py::fan_out_batches`
+- [ ] **G5** Retries + fallback model on malformed LLM output. `src/scout/llm.py`
+
+## 4. Stretch (BONUS)
+
+- [ ] **B1** Long-term memory: LangGraph `Store` remembers user preferences (currency, country, seniority) across runs.
+
+## 5. Deliverables
+
+- [ ] **D1** Public GitHub repo, clean structure, meaningful commits, no secrets, no assessment PDF
+- [ ] **D2** `README.md`: what it does, setup, how to run, known limitations
+- [ ] **D3** `.env.example`
+- [ ] **D4** `samples/01_clear_data_analyst_bangalore/` (brief.json, brief.md, transcript.md: no questions asked)
+- [ ] **D5** `samples/02_ambiguous_engineer_texas/` (brief.json, brief.md, transcript.md: shows questions + answers)
+- [ ] **D6** One-page write-up `docs/WRITEUP.md`: architecture, HITL, failure modes (honest), what's next
+- [ ] **D7** 2-3 min demo walkthrough recording (Loom / unlisted YouTube)
+
+## 6. Rubric -> where we earn it
+
+| Area | Weight | How we earn it |
+|---|---|---|
+| Graph architecture & state | 25% | Small single-purpose nodes; named router functions; reducers explained; graph diagram in README + UI |
+| HITL & robustness | 20% | Interrupt-only nodes (no side effects); re-assess after answers; bounded loops; every failure recorded in state |
+| Output quality | 20% | All numbers computed in code from postings; every insight carries `evidence_count` + posting IDs |
+| Prompting & structured output | 15% | Strict JSON-schema structured output, field descriptions as instructions, retry + fallback model |
+| Code quality & README | 10% | Typed, tested pure functions; one-command setup; honest limitations |
+| Good to have & stretch | 5% | G1-G5 + B1, each fully integrated, not bolted on |
+| Write-up | 5% | Clear reasoning; honest failure modes |
+
+## 7. Live interview readiness
+
+They will give a **new role + location on the spot**. The agent must handle any Adzuna-supported country,
+resolve the country from the location, and degrade gracefully otherwise. Rehearse with 5+ unseen requests
+(see `docs/IMPLEMENTATION_PLAN.md` Phase 6).

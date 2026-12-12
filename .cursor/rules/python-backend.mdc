@@ -1,0 +1,38 @@
+---
+description: Python coding, error handling and testing conventions for the backend
+globs: src/**/*.py,tests/**/*.py,scripts/**/*.py
+alwaysApply: false
+---
+
+# Python conventions
+
+- Python 3.12 with full type hints, using built-in generics: `X | None`, `list[str]`, `dict[str, int]`.
+- Pydantic v2 models for all data crossing module boundaries; `TypedDict` only for the graph state.
+- Config via `scout.config.get_settings()` (pydantic-settings, cached). No `os.getenv` scattered around.
+- Logging via `logging.getLogger(__name__)`, no `print` outside `cli.py` and `scripts/`.
+- Keep functions small; pure functions in `analysis/` take plain data and return plain data (no I/O, no LLM).
+- `ruff check` + `ruff format` clean before commit.
+
+## Errors
+```python
+# BAD: swallows the failure, run silently loses data
+try:
+    data = client.search(params)
+except Exception:
+    data = []
+
+# GOOD: typed error, recorded in state, run continues
+try:
+    data = client.search(params)
+except AdzunaRateLimitError as e:
+    record = FetchRecord(params=params, error=f"rate limited: {e}", results=0)
+```
+- Define a small error hierarchy in `tools/adzuna_client.py` (`AdzunaError` -> `AuthError`, `RateLimitError`,
+  `UpstreamError`). Auth errors fail fast with a clear message; others retry with tenacity then get recorded.
+
+## Testing
+- `pytest`, tests mirror `src/` layout under `tests/unit/` and `tests/integration/`.
+- No network in tests: Adzuna via `httpx.MockTransport` or fixture JSON in `tests/fixtures/`; LLM via fake chat
+  models or injected stubs through the runtime context.
+- Every pure function in `analysis/` gets edge-case tests (empty input, missing salary, hourly values, duplicates).
+- Every router in `graph/routing.py` gets a table-driven test.

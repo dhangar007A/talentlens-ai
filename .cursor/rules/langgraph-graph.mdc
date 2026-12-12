@@ -1,0 +1,45 @@
+---
+description: LangGraph state, node, routing and human-in-the-loop patterns for this project
+globs: src/scout/graph/**/*.py,src/scout/state.py,src/scout/tools/**/*.py
+alwaysApply: false
+---
+
+# LangGraph patterns
+
+## State
+- `ScoutState` (TypedDict) in `src/scout/state.py` is the single source of truth. Every field is listed in
+  `docs/ARCHITECTURE.md` §3 with its reducer. Adding a field means adding a row there too.
+- Lists written by multiple nodes or in parallel need a reducer (`operator.add`, `add_messages`, `merge_postings`).
+- State holds data only (serialisable). Clients, LLMs and settings come from the runtime context.
+
+## Nodes
+- Signature: `def node(state: ScoutState, runtime: Runtime[ScoutContext]) -> dict` returning **only changed keys**.
+- One responsibility per node: LLM call, interrupt, or deterministic compute. Don't mix them.
+- Nodes never decide where to go next. Routers do.
+
+## Routers (`graph/routing.py`)
+- Pure functions of state (+ context), return `Literal[...]` node names or `list[Send]`. No I/O.
+- Loop bounds are constants from `config.py` (`MAX_CLARIFY_ROUNDS`, `MAX_FETCH_RETRIES`, `MAX_TOOL_CALLS_PER_ATTEMPT`).
+
+## Human-in-the-loop
+```python
+def clarify(state: ScoutState) -> dict:
+    questions = state["assessment"].questions          # prepared by intake, no LLM here
+    answer = interrupt({"type": "clarification", "round": state["clarify_rounds"] + 1,
+                        "questions": [q.model_dump() for q in questions]})
+    qa = [ClarificationQA(question=q.question, answer=answer["answers"].get(q.id, "")) for q in questions]
+    return {"clarifications": qa, "clarify_rounds": state["clarify_rounds"] + 1}
+```
+- The node re-runs from the top on resume, so nothing before `interrupt()` may have side effects.
+- Resume only with `Command(resume=value)` on the same `thread_id`. Validate resume values with Pydantic and
+  treat malformed/empty answers as vague (intake re-assesses).
+- Payload/resume shapes are a contract shared with CLI/API/frontend (ARCHITECTURE §6). Change all together.
+
+## Tools
+- `@tool` functions have precise docstrings + typed args (the model reads them). Use
+  `response_format="content_and_artifact"`: short summary string for the model, full data as artifact.
+- Tools must not raise on API failure. Return an error summary so the model can adapt, and include it in the artifact.
+
+## Graph construction
+- `build_graph(checkpointer=None, store=None)` in `graph/builder.py` is the only place edges are defined.
+- `langgraph.json` points at a module-level compiled graph without a custom checkpointer (Studio supplies one).

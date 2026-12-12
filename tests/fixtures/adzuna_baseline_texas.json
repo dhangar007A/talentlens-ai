@@ -1,0 +1,41 @@
+{
+  "results": [
+    {
+      "contract_time": "part_time",
+      "latitude": 32.75876,
+      "location": {
+        "__CLASS__": "Adzuna::API::Response::Location",
+        "area": [
+          "US",
+          "Texas",
+          "Tarrant County",
+          "Fort Worth"
+        ],
+        "display_name": "Fort Worth, Tarrant County"
+      },
+      "longitude": -97.32316,
+      "salary_min": 211829.39,
+      "title": "Respiratory Therapist RRT",
+      "__CLASS__": "Adzuna::API::Response::Job",
+      "company": {
+        "__CLASS__": "Adzuna::API::Response::Company",
+        "display_name": "Medical City Heart & Spine Hospitals"
+      },
+      "adref": "eyJhbGciOiJIUzI1NiJ9.eyJzIjoiZXFxNHNRNzI4UkdGRmFqcXBNR2xqdyIsImkiOiI1OTk0NDU4ODI4In0.A5ciiEhqsvdw9HBTSFxauSA6-MzTu47YReIBHK1lA7E",
+      "category": {
+        "label": "Healthcare & Nursing Jobs",
+        "tag": "healthcare-nursing-jobs",
+        "__CLASS__": "Adzuna::API::Response::Category"
+      },
+      "id": "5994458828",
+      "created": "2026-12-08T06:55:15Z",
+      "salary_is_predicted": "1",
+      "description": "Apply to Ask About Our New Rates! Do you want to join an organization that invests in you as a(an) Respiratory Therapist RRT? At Medical City Heart & Spine Hospitals, you come first. HCA Healthcare has committed up to $300 million in programs to support our incredible team members over the course of three years. Benefits Medical City Heart & Spine Hospitals offers a total rewards package that supports the health, life, career and retirement of our colleagues. The available plans and programs in\u2026",
+      "salary_max": 211829.39,
+      "redirect_url": "https://www.adzuna.com/land/ad/5994458828?se=eqq4sQ728RGFFajqpMGljw&utm_medium=api&utm_source=REDACTED&v=EA86E936E0D0E0707D1481B17D53F576AC6DEC33"
+    }
+  ],
+  "mean": 76995.53,
+  "count": 222932,
+  "__CLASS__": "Adzuna::API::Response::JobSearchResults"
+}

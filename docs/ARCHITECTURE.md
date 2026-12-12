@@ -1,0 +1,210 @@
+# Architecture
+
+This is the design target. Implementation may refine it; when it does, update this file and add an entry to
+`docs/DECISIONS.md`.
+
+## 1. Guiding principles
+
+1. **One node = one responsibility.** LLM-calling nodes, interrupt nodes and deterministic compute nodes are separate.
+2. **Routing is visible in the graph.** Two required decisions + the fetch loop are conditional edges with named routers.
+3. **Numbers from code, words from the LLM.** The LLM extracts per-posting facts and writes prose; Python computes
+   every statistic. Each insight carries `evidence_count` and sample `posting_ids`, so it traces back to postings.
+4. **Bounded loops.** Clarify ≤ 2 rounds, broaden ≤ 2 retries, tool calls ≤ N per fetch attempt.
+5. **Failures are data.** Errors become entries in `warnings` / `fetch_log` and end up in the brief's run notes.
+
+## 2. Graph
+
+```mermaid
+flowchart TD
+    START([START]) --> load_prefs[load_preferences<br/>Store read]
+    load_prefs --> intake[intake<br/>LLM: parse + assess clarity]
+    intake -->|route_after_intake| decide1{request clear?}
+    decide1 -->|no, rounds < 2| clarify[[clarify<br/>interrupt: 1-3 questions]]
+    clarify --> intake
+    decide1 -->|yes / rounds used| plan[plan_search<br/>LLM: SearchPlan]
+    plan -->|review enabled| review[[review_plan<br/>interrupt: approve / edit]]
+    plan -->|review disabled| fetch_agent
+    review --> fetch_agent[fetch_agent<br/>LLM + bind_tools]
+    fetch_agent -->|route_fetch_loop: tool calls| tools[tools<br/>ToolNode: search_jobs]
+    tools --> fetch_agent
+    fetch_agent -->|route_fetch_loop: done / budget| collect[collect_postings<br/>normalise + dedupe]
+    collect --> coverage{route_after_coverage<br/>enough postings?}
+    coverage -->|too few, retries < 2| broaden[broaden_search<br/>widen plan]
+    broaden --> fetch_agent
+    coverage -->|enough / retries used| fan{fan_out_batches<br/>Send API}
+    fan -->|Send x N| analyse[analyse_batch<br/>LLM: per-posting extraction]
+    analyse --> merge[merge_analysis<br/>deterministic stats]
+    merge --> brief[write_brief<br/>LLM: MarketBrief]
+    brief --> finalize[finalize<br/>validate + render MD + save prefs]
+    finalize --> END([END])
+```
+
+`[[ ]]` = pause for the user, `{ }` = agent decision. Zero postings is handled inside `fan_out_batches`
+(routes straight to `merge_analysis`, which produces an explicit "insufficient data" brief).
+
+## 3. State schema (`src/scout/state.py`)
+
+`ScoutState` is a `TypedDict`; nested values are Pydantic models from `src/scout/schemas/`.
+Reducers are explicit so concurrent writes (Send fan-out) and loops are well defined.
+
+| Field | Type | Reducer | Written by | Why it exists |
+|---|---|---|---|---|
+| `raw_request` | `str` | overwrite | input | The user's original text, kept verbatim for run notes. |
+| `request` | `HiringRequest \| None` | overwrite | intake | Parsed role, location, country_code, seniority, work_mode, currency. |
+| `assessment` | `IntakeAssessment \| None` | overwrite | intake | `is_clear`, ambiguities, proposed questions, assumptions. Read by router #1. |
+| `clarifications` | `list[ClarificationQA]` | append | clarify | Every question asked + answer given (run notes). |
+| `clarify_rounds` | `int` | overwrite | clarify | Bounds the clarify loop (max 2). |
+| `preferences` | `UserPreferences` | overwrite | load_preferences | Long-term memory from Store (currency, country, seniority). |
+| `search_plan` | `SearchPlan \| None` | overwrite | plan_search, review_plan, broaden_search | Title variants, where, country, max_days_old, target_postings. |
+| `plan_review` | `PlanReview \| None` | overwrite | review_plan | Approved as-is or edited by the user (run notes). |
+| `messages` | `list[AnyMessage]` | `add_messages` | fetch_agent, tools | Tool-calling conversation for the fetch loop only. |
+| `fetch_attempt` | `int` | overwrite | broaden_search | 0 = first fetch, max 2 retries. Read by router #2. |
+| `fetch_log` | `list[FetchRecord]` | append | collect_postings | Each API call: params, results, total count, error. Run-notes evidence. |
+| `postings` | `list[Posting]` | custom `merge_postings` (dedupe by id + fuzzy key) | collect_postings | Normalised, deduplicated postings: the evidence base. |
+| `market_baseline` | `MarketBaseline \| None` | overwrite | collect_postings | All-jobs count + mean salary for the location (outlook signals). |
+| `batch_results` | `list[BatchExtraction]` | `operator.add` | analyse_batch (parallel) | Fan-in target for Send workers. |
+| `stats` | `MarketStats \| None` | overwrite | merge_analysis | All computed numbers: demand, salary, skills, outlook signals. |
+| `brief` | `MarketBrief \| None` | overwrite | write_brief, finalize | Final structured output. |
+| `brief_markdown` | `str \| None` | overwrite | finalize | Rendered Markdown (deterministic, from `brief`). |
+| `warnings` | `list[str]` | append | any node | Non-fatal issues surfaced in run notes. |
+
+Per-run dependencies (settings, LLM factory, Adzuna client) are passed through the LangGraph **runtime context**
+(`context_schema`), not state, so state stays serialisable and tests can inject fakes.
+
+## 4. Nodes
+
+| Node | Kind | Reads | Writes | Notes |
+|---|---|---|---|---|
+| `load_preferences` | Store | `runtime.store` | `preferences` | Namespace `("users", user_id, "preferences")`. Missing -> defaults. |
+| `intake` | LLM (structured) | raw_request, clarifications, preferences | request, assessment | Rubric: ambiguous role family, ambiguous location scope, unsupported country. Deterministic post-checks override (e.g. country not in Adzuna list -> not clear). |
+| `clarify` | **interrupt** | assessment | clarifications, clarify_rounds | `interrupt({"type": "clarification", "questions": [...]})`. Nothing before it has side effects. |
+| `plan_search` | LLM (structured) | request | search_plan | 2-5 title variants, `title_only`, exclusions, `max_days_old=30`, `target_postings` (default 100). |
+| `review_plan` | **interrupt** | search_plan | search_plan, plan_review | Enabled via context `review_plan=True`. Resume `{"action": "approve"}` or `{"action": "edit", "plan": {...}}` (validated with Pydantic). |
+| `fetch_agent` | LLM + `bind_tools` | search_plan, messages | messages | Model chooses which variants / pages to call. Budget enforced by router. |
+| `tools` | `ToolNode([search_jobs])` | messages | messages | Tool uses `response_format="content_and_artifact"`: compact summary for the model, full postings as artifact. |
+| `collect_postings` | deterministic | messages (artifacts) | postings, fetch_log, market_baseline | Normalise, title-relevance filter, dedupe, one baseline call. |
+| `broaden_search` | deterministic (+ optional LLM) | search_plan, fetch_attempt | search_plan, fetch_attempt, warnings | Ladder: 1) city -> region/country, +more title variants, `max_days_old` 30->60; 2) drop `title_only` + seniority, 90 days. |
+| `analyse_batch` | LLM (structured), **Send worker** | `{batch, request}` | batch_results | Per posting: `is_relevant`, `skills` (canonical names), `seniority`, `work_mode`. Batches of ~50 postings. |
+| `merge_analysis` | deterministic | postings, batch_results, market_baseline | stats | Calls pure functions in `analysis/` (salary, skills, demand, outlook, confidence). |
+| `write_brief` | LLM (structured) | stats, request, clarifications | brief | Writes summary, insight wording, recommended title. Numbers are copied from `stats`, never generated. |
+| `finalize` | deterministic + Store | brief, stats | brief, brief_markdown | Overwrites numeric fields from `stats`, sets confidence tags + outlook from code, renders Markdown, saves preferences. |
+
+## 5. Routers (`src/scout/graph/routing.py`)
+
+```python
+def route_after_intake(state) -> Literal["clarify", "plan_search"]:
+    # not clear AND clarify_rounds < MAX_CLARIFY_ROUNDS -> "clarify", else "plan_search"
+
+def route_after_plan(state, runtime) -> Literal["review_plan", "fetch_agent"]
+
+def route_fetch_loop(state) -> Literal["tools", "collect_postings"]:
+    # last AI message has tool_calls AND tool-call budget left -> "tools"
+
+def route_after_coverage(state) -> Literal["broaden_search", "fan_out"]:
+    # relevant postings < MIN_POSTINGS AND fetch_attempt < MAX_FETCH_RETRIES -> "broaden_search"
+
+def fan_out_batches(state) -> list[Send] | Literal["merge_analysis"]:
+    # [Send("analyse_batch", {"batch": b, "batch_index": i, "request": ...}) for each batch]
+```
+
+Constants live in `src/scout/config.py`: `MAX_CLARIFY_ROUNDS=2`, `MAX_FETCH_RETRIES=2`, `MIN_POSTINGS=25`,
+`BATCH_SIZE=50`, `MAX_TOOL_CALLS_PER_ATTEMPT=6`.
+
+## 6. Human-in-the-loop mechanics
+
+- Both pauses use `langgraph.types.interrupt(payload)`. The run returns with `__interrupt__` in the result; the
+  API/CLI shows `payload` to the user.
+- Resume: `graph.invoke(Command(resume=answer), config={"configurable": {"thread_id": tid}})` on the **same
+  thread_id**. The checkpointer restores state and **re-runs the interrupted node from its first line**;
+  `interrupt()` then returns `answer` instead of pausing.
+- Therefore interrupt nodes contain **no LLM calls and no I/O before `interrupt()`**. Questions are generated by
+  `intake` and stored in state; `clarify` only displays them.
+- After clarification the graph goes **back to `intake`**, which re-assesses with the answers. That is how a vague
+  answer ("idk, anywhere") is caught. After `MAX_CLARIFY_ROUNDS` it proceeds and records explicit assumptions.
+
+Interrupt payload contract (shared by CLI, API and frontend):
+
+```json
+{"type": "clarification", "round": 1, "questions": [{"id": "q1", "question": "...", "options": ["...", "..."]}]}
+{"type": "plan_review", "plan": { "...SearchPlan..." }}
+```
+
+Resume values:
+
+```json
+{"answers": {"q1": "Software engineer", "q2": "Austin only"}}
+{"action": "approve"}  |  {"action": "edit", "plan": { "...partial SearchPlan..." }}
+```
+
+## 7. Key schemas (`src/scout/schemas/`)
+
+- `HiringRequest`: role, location, country_code (Adzuna list), seniority?, work_mode?, currency?
+- `IntakeAssessment`: is_clear, ambiguities[], questions[1..3], assumptions[]
+- `SearchPlan`: title_variants[1..5], exclude_terms[], where, country_code, max_days_old, target_postings, title_only
+- `Posting`: id, title, company, location, created, description, salary_min/max, salary_is_predicted, contract_time, url
+- `PostingExtraction`: posting_id, is_relevant, skills[], seniority?, work_mode?
+- `MarketStats`: demand (relevant_count, total_market_count, recency buckets, top_employers), salary (n_disclosed,
+  disclosure_share, median, p25, p75, currency, period="annual", excluded_predicted), skills (top N with count +
+  share), outlook_signals, data_quality notes
+- `MarketBrief`: summary, insights[Insight], recommendations(Recommendation), hiring_outlook(HiringOutlook), run_notes(RunNotes)
+  - `Insight`: dimension (demand | compensation | skills), finding, confidence (High | Medium | Low),
+    evidence_count, posting_ids (sample), caveat?
+  - `HiringOutlook`: rating (Favourable | Competitive | Hard to fill), reason (one line)
+
+Every schema field gets a `Field(description=...)`; these descriptions are part of the prompt.
+
+## 8. Analysis rules (deterministic, `src/scout/analysis/`)
+
+- **Salary:** per posting midpoint of min/max; drop `salary_is_predicted=1`; normalise period with per-currency
+  magnitude thresholds (hourly x 2080, daily x 260, monthly x 12) and record every conversion; drop IQR outliers;
+  report median + P25-P75 annual in one currency. Fewer than 5 disclosed salaries -> no band, Low confidence.
+- **Skills:** alias map (`postgres` / `postgresql` -> `PostgreSQL`) + case/punctuation normalisation + LLM canonical
+  names; `set()` per posting so each posting counts a skill once; report count and share of analysed postings.
+- **Demand:** relevant count, Adzuna total count, share posted in ≤ 7 / ≤ 30 days, top 5 employers by postings.
+- **Confidence (initial thresholds, tune in Phase 3, justify in DECISIONS):**
+  High ≥ 30 supporting postings and a consistent signal; Medium 10-29 or mixed; Low < 10.
+  Salary uses disclosed-salary count instead of posting count (High ≥ 20, Medium 8-19, Low < 8).
+- **Hiring outlook:** rule-based from signals (demand share vs location baseline, recency/urgency, pay premium vs
+  local mean, seniority/niche skill share). The rule picks the rating; the LLM only phrases the one-line reason.
+
+## 9. LLM layer (`src/scout/llm.py`)
+
+- `ChatOpenAI(model=OPENAI_MODEL, temperature=0)`; structured output via `with_structured_output(Model, method="json_schema", strict=True)` (verify args against installed version).
+- `.with_retry(stop_after_attempt=2)` then `.with_fallbacks([fallback_model_structured])` (`OPENAI_FALLBACK_MODEL`).
+- Final safety net per node: on total failure, record a warning and use a deterministic fallback (e.g. brief
+  assembled purely from stats with template sentences) so the run never crashes.
+
+## 10. API (`src/scout/api/`)
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| POST | `/api/runs` | `{request, user_id, review_plan}` | `RunResponse` |
+| POST | `/api/runs/{thread_id}/resume` | `{resume: <resume value>}` | `RunResponse` |
+| GET | `/api/runs/{thread_id}` | | current status + progress + brief if done |
+| GET | `/api/runs/{thread_id}/events` | | SSE stream of node updates (Phase 4 polish) |
+| GET | `/api/graph` | | Mermaid source of the compiled graph |
+| GET/PUT | `/api/preferences/{user_id}` | | Store-backed preferences |
+| GET | `/api/health` | | ok |
+
+`RunResponse = {thread_id, status: "interrupted" | "completed" | "failed", interrupt?: payload, brief?: MarketBrief, brief_markdown?: str, progress: [node names]}`.
+The compiled graph + `InMemorySaver` + `InMemoryStore` are module-level singletons (single process). The built
+frontend is served as static files by FastAPI so one container serves everything.
+
+## 11. Repository layout
+
+```
+├── AGENTS.md  README.md  .env.example  .gitignore  pyproject.toml  langgraph.json  Dockerfile
+├── docs/            SPEC, ARCHITECTURE, IMPLEMENTATION_PLAN, DECISIONS, ADZUNA_API, SETUP, WRITEUP
+├── src/scout/
+│   ├── config.py  llm.py  state.py  cli.py
+│   ├── schemas/     request.py plan.py posting.py analysis.py brief.py preferences.py
+│   ├── tools/       adzuna_client.py jobs_tool.py
+│   ├── analysis/    salary.py skills.py demand.py confidence.py outlook.py
+│   ├── prompts/     intake.py plan.py fetch.py analyse.py brief.py
+│   ├── graph/       builder.py routing.py nodes/*.py
+│   ├── render/      markdown.py
+│   └── api/         main.py routes.py models.py
+├── tests/           unit/ integration/ fixtures/
+├── samples/         01_clear_data_analyst_bangalore/ 02_ambiguous_engineer_texas/
+└── frontend/        Vite + React + TS
+```
