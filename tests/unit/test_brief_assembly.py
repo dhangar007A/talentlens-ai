@@ -8,6 +8,7 @@ from scout.analysis.salary import compute_salary
 from scout.analysis.skills import compute_skills
 from scout.analysis.validation import allowed_numbers, unsupported_numbers
 from scout.graph.nodes.outputs import finalize, pick_lead_skills
+from scout.render.pdf import render_pdf
 from scout.schemas import HiringRequest, Posting, SearchPlan
 from scout.schemas.analysis import MarketBaseline, MarketStats, PostingExtraction
 from scout.schemas.brief import BriefDraft, InsightText
@@ -120,6 +121,15 @@ def test_finalize_without_llm_draft_uses_templates():
     assert brief.recommendations.salary_band is None
     assert "Too few postings disclose pay" in brief.recommendations.salary_guidance
     assert brief.hiring_outlook.confidence == "Low"
+
+
+def test_pdf_is_a_real_pdf_from_the_brief():
+    state = make_state()
+    state["brief_draft"] = None
+    pdf = render_pdf(finalize(state)["brief"])
+    assert pdf.startswith(b"%PDF")
+    assert pdf.rstrip().endswith(b"%%EOF")
+    assert len(pdf) > 1000
 
 
 def test_pick_lead_skills_tops_up_and_caps():

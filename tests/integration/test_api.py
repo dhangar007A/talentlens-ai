@@ -49,6 +49,10 @@ def test_run_clarifies_then_completes(fixture_adzuna):
     assert done["status"] == "completed"
     assert done["brief"]["run_notes"]["questions_asked"][0]["answer"] == "Software"
     assert done["brief_markdown"].startswith("# Talent Market Brief")
+    pdf = client.get(f"/api/runs/{started['thread_id']}/brief.pdf")
+    assert pdf.status_code == 200
+    assert pdf.headers["content-type"].startswith("application/pdf")
+    assert pdf.content.startswith(b"%PDF")
 
 
 def test_review_plan_via_api(fixture_adzuna):

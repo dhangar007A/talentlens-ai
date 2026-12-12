@@ -50,3 +50,17 @@ export function getRun(threadId: string): Promise<RunResponse> {
 export function fetchGraph(): Promise<{ mermaid: string }> {
   return fetch("/api/graph").then((r) => parse<{ mermaid: string }>(r));
 }
+
+export async function downloadBriefPdf(threadId: string): Promise<void> {
+  const res = await fetch(`/api/runs/${threadId}/brief.pdf`, { headers: headers() });
+  if (!res.ok) {
+    throw new Error("Could not download PDF");
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "brief.pdf";
+  a.click();
+  URL.revokeObjectURL(url);
+}

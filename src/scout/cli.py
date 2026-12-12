@@ -105,9 +105,12 @@ def run(
     transcript.append(f"\nCompleted {datetime.now(UTC).isoformat(timespec='seconds')}\n")
     (out / "brief.md").write_text(markdown, encoding="utf-8")
     if state.get("brief") is not None:
+        from scout.render.pdf import render_pdf
+
         (out / "brief.json").write_text(state["brief"].model_dump_json(indent=2), encoding="utf-8")
+        (out / "brief.pdf").write_bytes(render_pdf(state["brief"]))
     (out / "transcript.md").write_text("\n".join(transcript), encoding="utf-8")
-    print(f"\nSaved brief.md, brief.json and transcript.md to {out}")
+    print(f"\nSaved brief.md, brief.json, brief.pdf and transcript.md to {out}")
     return state
 
 

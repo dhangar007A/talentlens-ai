@@ -209,6 +209,7 @@ Every schema field gets a `Field(description=...)`; these descriptions are part 
 | POST | `/api/runs` | `{request, user_id, review_plan}` | `RunResponse` |
 | POST | `/api/runs/{thread_id}/resume` | `{resume: <resume value>}` | `RunResponse` |
 | GET | `/api/runs/{thread_id}` | | current status + progress + brief if done |
+| GET | `/api/runs/{thread_id}/brief.pdf` | | PDF of the completed brief |
 | GET | `/api/runs/{thread_id}/events` | | SSE stream of node updates (Phase 4 polish) |
 | GET | `/api/graph` | | Mermaid source of the compiled graph |
 | GET/PUT | `/api/preferences/{user_id}` | | Store-backed preferences |

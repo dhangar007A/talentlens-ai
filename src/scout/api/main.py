@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from langgraph.types import Command
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -31,6 +31,8 @@ from scout.config import MAX_RUNS_PER_IP_PER_DAY, PROJECT_ROOT, Settings, get_se
 from scout.context import ScoutContext, build_context
 from scout.graph.builder import build_graph
 from scout.graph.nodes.preferences import PREFS_KEY, prefs_namespace
+from scout.render.pdf import render_pdf
+from scout.schemas.brief import MarketBrief
 from scout.schemas.preferences import UserPreferences
 
 logger = logging.getLogger(__name__)
@@ -172,6 +174,21 @@ def create_app(
     @app.get("/api/runs/{thread_id}", response_model=RunResponse)
     def get_run(thread_id: str) -> RunResponse:
         return snapshot(require_session(thread_id))
+
+    @app.get("/api/runs/{thread_id}/brief.pdf")
+    def download_brief_pdf(thread_id: str) -> Response:
+        session = require_session(thread_id)
+        brief = session.brief
+        if brief is None:
+            raise HTTPException(404, "No brief has been produced for this run yet")
+        if not isinstance(brief, MarketBrief):
+            brief = MarketBrief.model_validate(brief)
+        slug = "".join(c if c.isalnum() else "_" for c in f"{brief.role}_{brief.location}")[:60]
+        return Response(
+            content=render_pdf(brief),
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{slug}.pdf"'},
+        )
 
     @app.get("/api/runs/{thread_id}/events")
     async def events(thread_id: str) -> StreamingResponse:

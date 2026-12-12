@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react";
-import { resumeRun, startRun } from "./api";
+import { downloadBriefPdf, resumeRun, startRun } from "./api";
 import type { InterruptPayload, MarketBrief, RunResponse, SearchPlan } from "./types";
 
 type Screen = "idle" | "running" | "clarification" | "plan_review" | "completed" | "failed";
@@ -110,7 +110,7 @@ export default function App() {
       )}
       {screen === "failed" && <p className="error">{run?.error || "The run failed."}</p>}
       {screen === "completed" && run?.brief && (
-        <BriefView brief={run.brief} markdown={run.brief_markdown} />
+        <BriefView brief={run.brief} markdown={run.brief_markdown} threadId={run.thread_id} />
       )}
     </div>
   );
@@ -265,7 +265,15 @@ function PlanReviewForm({
   );
 }
 
-function BriefView({ brief, markdown }: { brief: MarketBrief; markdown: string | null }) {
+function BriefView({
+  brief,
+  markdown,
+  threadId,
+}: {
+  brief: MarketBrief;
+  markdown: string | null;
+  threadId: string;
+}) {
   const rec = brief.recommendations;
   const outlook = brief.hiring_outlook;
   const ratingClass = outlook.rating.startsWith("Hard") ? "Hard" : outlook.rating;
@@ -419,6 +427,15 @@ function BriefView({ brief, markdown }: { brief: MarketBrief; markdown: string |
             Download Markdown
           </button>
         )}
+        <button
+          className="btn ghost"
+          type="button"
+          onClick={() => {
+            void downloadBriefPdf(threadId);
+          }}
+        >
+          Download PDF
+        </button>
       </div>
     </article>
   );
