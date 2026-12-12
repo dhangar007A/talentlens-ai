@@ -16,8 +16,14 @@ from scout.config import (
 from scout.context import ScoutContext, resolve_context
 from scout.state import ScoutState
 
-# Errors where fetching again cannot help.
-FATAL_FETCH_ERRORS = ("AdzunaAuthError", "AdzunaBudgetExceeded")
+# Errors where fetching again cannot help. Rate-limit and 5xx have already been retried
+# inside the Adzuna client; broadening would hit the same wall.
+FATAL_FETCH_ERRORS = (
+    "AdzunaAuthError",
+    "AdzunaBudgetExceeded",
+    "AdzunaRateLimitError",
+    "AdzunaUpstreamError",
+)
 
 
 def route_after_intake(state: ScoutState) -> Literal["clarify", "plan_search", "reject_request"]:

@@ -40,7 +40,11 @@ def failed(error: str) -> FetchRecord:
             {"postings": [], "fetch_log": [failed("AdzunaBudgetExceeded: used up")]},
             "prepare_analysis",
         ),
-        ({"postings": [], "fetch_log": [failed("AdzunaRateLimitError: 429")]}, "broaden_search"),
+        ({"postings": [], "fetch_log": [failed("AdzunaRateLimitError: 429")]}, "prepare_analysis"),
+        (
+            {"postings": [], "fetch_log": [failed("AdzunaUpstreamError: HTTP 503")]},
+            "prepare_analysis",
+        ),
     ],
 )
 def test_route_after_coverage(state, expected):

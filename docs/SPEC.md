@@ -25,12 +25,12 @@ end to end and has a test or a sample run proving it. Weights are from the evalu
 - [x] **S5 Brief (JSON + Markdown):** summary (2-3 sentences), insights (each with confidence tag + posting count),
       recommendations (title, salary band, top skills), hiring outlook (exactly one + one-line reason),
       run notes (questions + answers, postings analysed, assumptions).
-- [ ] **S6 Edge cases, no crash / no garbage:**
+- [x] **S6 Edge cases, no crash / no garbage:**
   - [x] > 200 postings (batching)
   - [x] niche role / small location (few postings, honest low confidence)
-  - [ ] vague request **and** vague answer to a clarifying question
+  - [x] vague request **and** vague answer to a clarifying question (`tests/integration/test_edge_cases.py`)
   - [x] missing / inconsistent salary (hourly vs annual, none at all, Adzuna-predicted salaries)
-  - [ ] Adzuna rate limits (429), timeouts, 5xx, bad credentials, unsupported country
+  - [x] Adzuna rate limits (429), timeouts, 5xx, bad credentials, unsupported country (`test_edge_cases.py`, `test_adzuna_client.py`)
 
 ## 3. Good to have (RECOMMENDED)
 
@@ -49,10 +49,10 @@ end to end and has a test or a sample run proving it. Weights are from the evalu
 - [ ] **D1** Public GitHub repo, clean structure, meaningful commits, no secrets, no assessment PDF
 - [x] **D2** `README.md`: what it does, setup, how to run, known limitations
 - [x] **D3** `.env.example`
-- [ ] **D4** `samples/01_clear_data_analyst_bangalore/` (brief.json, brief.md, transcript.md: no questions asked)
-- [ ] **D5** `samples/02_ambiguous_engineer_texas/` (brief.json, brief.md, transcript.md: shows questions + answers)
-- [ ] **D6** One-page write-up `docs/WRITEUP.md`: architecture, HITL, failure modes (honest), what's next
-- [ ] **D7** 2-3 min demo walkthrough recording (Loom / unlisted YouTube)
+- [x] **D4** `samples/01_clear_data_analyst_bangalore/` (brief.json, brief.md, transcript.md: no questions asked)
+- [x] **D5** `samples/02_ambiguous_engineer_texas/` (brief.json, brief.md, transcript.md: shows questions + answers)
+- [x] **D6** One-page write-up `docs/WRITEUP.md`: architecture, HITL, failure modes (honest), what's next
+- [ ] **D7** 2-3 min demo walkthrough recording (Loom / unlisted YouTube) — script in `docs/DEMO_SCRIPT.md`
 
 ## 6. Rubric -> where we earn it
 

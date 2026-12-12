@@ -58,6 +58,20 @@ def test_auth_error_is_not_retried():
     assert calls["n"] == 1
 
 
+def test_server_error_is_retried_then_raised_as_upstream_error():
+    from scout.tools.adzuna_client import AdzunaUpstreamError
+
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(503, text="unavailable")
+
+    with pytest.raises(AdzunaUpstreamError, match="503"):
+        make_adzuna(handler).search("us", what="x")
+    assert calls["n"] == 3
+
+
 def test_timeout_is_retried_then_raised_as_upstream_error():
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("slow", request=request)

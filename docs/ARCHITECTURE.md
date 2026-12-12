@@ -116,7 +116,7 @@ def route_fetch_loop(state) -> Literal["tools", "collect_postings"]:
 
 def route_after_coverage(state) -> Literal["broaden_search", "prepare_analysis"]:
     # postings < MIN_POSTINGS AND fetch_attempt < MAX_FETCH_RETRIES
-    #   AND no fatal fetch error (auth failure, budget used up) -> "broaden_search"
+    #   AND no fatal fetch error (auth, budget, 429 or 5xx after client retries) -> "broaden_search"
 
 def fan_out_batches(state) -> list[Send] | Literal["merge_analysis"]:   # edge from prepare_analysis
     # [Send("analyse_batch", {"batch": b, "batch_index": i, "request": ...}) for each batch]

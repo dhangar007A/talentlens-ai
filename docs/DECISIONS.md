@@ -157,5 +157,10 @@ the interview. Format: context, decision, why, trade-off.
 - **Why:** A public Render URL spends OpenAI + Adzuna quota. A shared code is enough for the interview panel without building accounts.
 - **Trade-off:** Caps reset with the process; they do not survive sleep on the free tier. That is acceptable for a demo.
 
+## D26: Persistent 429 / 5xx stop the coverage loop
+- **Decision:** After the Adzuna client has retried 429 and 5xx three times, `route_after_coverage` treats `AdzunaRateLimitError` and `AdzunaUpstreamError` as fatal, same as bad credentials. The run analyses whatever postings it already has (often none) and writes a Low-confidence brief.
+- **Why:** Broadening the location and searching again would hit the same limit and burn the remaining budget. The brief's run notes name the error so it is not silent.
+- **Trade-off:** A transient 429 that recovers a minute later will not get a second chance inside the same run.
+
 ## D12: Dependencies via LangGraph runtime context, not state
 - **Why:** State must stay serialisable for the checkpointer; injecting the LLM/client lets tests run offline.
