@@ -108,7 +108,8 @@ def route_after_intake(state) -> Literal["clarify", "plan_search", "reject_reque
     # not clear AND has questions AND clarify_rounds < MAX_CLARIFY_ROUNDS -> "clarify"
     # no role or no supported country_code -> "reject_request", else "plan_search"
 
-def route_after_plan(state, runtime) -> Literal["review_plan", "fetch_agent"]
+def route_after_plan(state, runtime) -> Literal["review_plan", "fetch_agent"]:
+    # runtime.context.review_plan True -> "review_plan", else skip to fetch_agent
 
 def route_fetch_loop(state) -> Literal["tools", "collect_postings"]:
     # last AI message has tool_calls AND tool-call budget left -> "tools"
@@ -213,7 +214,8 @@ Every schema field gets a `Field(description=...)`; these descriptions are part 
 | GET/PUT | `/api/preferences/{user_id}` | | Store-backed preferences |
 | GET | `/api/health` | | ok |
 
-`RunResponse = {thread_id, status: "interrupted" | "completed" | "failed", interrupt?: payload, brief?: MarketBrief, brief_markdown?: str, progress: [node names]}`.
+`RunResponse = {thread_id, status: "running" | "interrupted" | "completed" | "failed", interrupt?: payload, brief?: MarketBrief, brief_markdown?: str, progress: [node names], error?: str}`.
+Mutating `/api` routes require header `X-Demo-Code` when `DEMO_ACCESS_CODE` is set. New runs are capped at `MAX_RUNS_PER_IP_PER_DAY` (8).
 The compiled graph + `InMemorySaver` + `InMemoryStore` are module-level singletons (single process). The built
 frontend is served as static files by FastAPI so one container serves everything.
 

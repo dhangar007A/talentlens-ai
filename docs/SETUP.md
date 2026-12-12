@@ -33,8 +33,8 @@ DEMO_ACCESS_CODE=                   # deployed app only
 uv sync
 uv run pytest -q
 uv run python -m scout.cli "Data Analyst, Bangalore"
-uv run python -m scout.cli "Engineer, Texas" --review-plan
-uv run uvicorn scout.api.main:app --reload          # http://localhost:8000/docs
+uv run python -m scout.cli "Engineer, Texas" --review-plan --approve
+uv run uvicorn scout.api.main:app --reload          # http://localhost:8000  (API + built UI if frontend/dist exists)
 cd frontend; npm install; npm run dev                # http://localhost:5173 (proxies /api to :8000)
 uv run langgraph dev                                  # optional: LangGraph Studio view of the graph
 ```

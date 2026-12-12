@@ -142,5 +142,20 @@ the interview. Format: context, decision, why, trade-off.
   to 3 from the top list and caps at 6.
 - **Why:** The model otherwise adds plausible but unsupported skills ("Tableau" for a Data Analyst).
 
+## D23: Plan review is opt-in via runtime context
+- **Decision:** `route_after_plan` reads `ScoutContext.review_plan`. CLI `--review-plan` and API `{review_plan: true}` enable it; default is skip, so the required samples stay one-click.
+- **Why:** The spec lists plan approval as good-to-have. Forcing it on every run would add a pause to the 2–3 min demo of a clear request.
+- **Trade-off:** Review is easy to miss unless the UI checkbox is used. The checkbox is on by the form, off by default.
+
+## D24: Preferences live in the Store, not the checkpointer
+- **Decision:** Namespace `("users", user_id, "preferences")`. `load_preferences` is the first node; `finalize` writes country, currency, seniority, work mode and last location. Intake `apply_guards` copies unset optional fields from those prefs.
+- **Why:** Checkpoints are per-thread; the Store is how LangGraph models cross-run memory (stretch B1). Demo: run 1 with "mid-level", run 2 for the same `user_id` keeps seniority without asking.
+- **Trade-off:** `InMemoryStore` resets on process restart (same as the checkpointer). Documented as a limitation; a Postgres store is "what's next".
+
+## D25: Public demo is gated by a shared access code plus a per-IP daily cap
+- **Decision:** If `DEMO_ACCESS_CODE` is set, POST/PUT `/api/*` require header `X-Demo-Code`. New runs are also capped at 8 per IP per day.
+- **Why:** A public Render URL spends OpenAI + Adzuna quota. A shared code is enough for the interview panel without building accounts.
+- **Trade-off:** Caps reset with the process; they do not survive sleep on the free tier. That is acceptable for a demo.
+
 ## D12: Dependencies via LangGraph runtime context, not state
 - **Why:** State must stay serialisable for the checkpointer; injecting the LLM/client lets tests run offline.

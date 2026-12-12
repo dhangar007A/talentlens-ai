@@ -34,21 +34,21 @@ end to end and has a test or a sample run proving it. Weights are from the evalu
 
 ## 3. Good to have (RECOMMENDED)
 
-- [ ] **G1** Minimal web UI that handles the pause(s). FastAPI + React in `src/scout/api/`, `frontend/`
-- [ ] **G2** Deployed app with a public link (Render, Docker)
-- [ ] **G3** Second pause: user approves or edits the search plan before fetching. `graph/nodes/review_plan.py`
+- [x] **G1** Minimal web UI that handles the pause(s). FastAPI + React in `src/scout/api/`, `frontend/`
+- [ ] **G2** Deployed app with a public link (Render, Docker) — Dockerfile is ready; public URL after you deploy
+- [x] **G3** Second pause: user approves or edits the search plan before fetching. `graph/nodes/review_plan.py`
 - [x] **G4** Parallel batch analysis with the `Send` API. `graph/routing.py::fan_out_batches`
 - [x] **G5** Retries + fallback model on malformed LLM output. `src/scout/llm.py` (`tests/unit/test_llm_fallback.py`), plus template fallback per node
 
 ## 4. Stretch (BONUS)
 
-- [ ] **B1** Long-term memory: LangGraph `Store` remembers user preferences (currency, country, seniority) across runs.
+- [x] **B1** Long-term memory: LangGraph `Store` remembers user preferences (currency, country, seniority) across runs. `graph/nodes/preferences.py`
 
 ## 5. Deliverables
 
 - [ ] **D1** Public GitHub repo, clean structure, meaningful commits, no secrets, no assessment PDF
-- [ ] **D2** `README.md`: what it does, setup, how to run, known limitations
-- [ ] **D3** `.env.example`
+- [x] **D2** `README.md`: what it does, setup, how to run, known limitations
+- [x] **D3** `.env.example`
 - [ ] **D4** `samples/01_clear_data_analyst_bangalore/` (brief.json, brief.md, transcript.md: no questions asked)
 - [ ] **D5** `samples/02_ambiguous_engineer_texas/` (brief.json, brief.md, transcript.md: shows questions + answers)
 - [ ] **D6** One-page write-up `docs/WRITEUP.md`: architecture, HITL, failure modes (honest), what's next
