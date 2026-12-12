@@ -13,6 +13,7 @@ from scout.graph.nodes import (
     clarify,
     collect_postings,
     fetch_agent,
+    finalize,
     intake,
     merge_analysis,
     plan_search,
@@ -50,6 +51,7 @@ def build_graph(
     g.add_node("analyse_batch", analyse_batch)
     g.add_node("merge_analysis", merge_analysis)
     g.add_node("write_brief", write_brief)
+    g.add_node("finalize", finalize)
 
     g.add_edge(START, "intake")
     g.add_conditional_edges("intake", route_after_intake)
@@ -67,6 +69,7 @@ def build_graph(
     )
     g.add_edge("analyse_batch", "merge_analysis")
     g.add_edge("merge_analysis", "write_brief")
-    g.add_edge("write_brief", END)
+    g.add_edge("write_brief", "finalize")
+    g.add_edge("finalize", END)
 
     return g.compile(checkpointer=checkpointer, store=store, name="talent_market_scout")

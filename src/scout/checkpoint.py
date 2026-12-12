@@ -21,6 +21,19 @@ STATE_MODEL_MODULES = [
     ("scout.schemas.analysis", "SkillStats"),
     ("scout.schemas.analysis", "OutlookSignals"),
     ("scout.schemas.analysis", "MarketStats"),
+    ("scout.schemas.brief", "InsightCandidate"),
+    ("scout.schemas.brief", "SalaryBand"),
+    ("scout.schemas.brief", "OutlookAssessment"),
+    ("scout.schemas.brief", "BriefEvidence"),
+    ("scout.schemas.brief", "InsightText"),
+    ("scout.schemas.brief", "BriefDraft"),
+    ("scout.schemas.brief", "Insight"),
+    ("scout.schemas.brief", "Recommendations"),
+    ("scout.schemas.brief", "HiringOutlook"),
+    ("scout.schemas.brief", "QA"),
+    ("scout.schemas.brief", "RunNotes"),
+    ("scout.schemas.brief", "SourcePosting"),
+    ("scout.schemas.brief", "MarketBrief"),
 ]
 
 

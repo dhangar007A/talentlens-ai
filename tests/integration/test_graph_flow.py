@@ -75,7 +75,8 @@ def test_ambiguous_request_pauses_and_resumes_on_same_thread(fixture_adzuna):
     assert final["clarifications"][0].answer == "Software"
     assert final["request"].role == "Software Engineer"
     assert 0 < len(final["postings"]) < 50  # fixture has 50 results incl. multi-city repeats
-    assert "Asked (round 1)" in final["brief_markdown"]
+    assert final["brief"].run_notes.questions_asked[0].answer == "Software"
+    assert "Which engineer?" in final["brief_markdown"]
     assert final["messages"] == []  # fetch loop messages cleared after collection
 
 

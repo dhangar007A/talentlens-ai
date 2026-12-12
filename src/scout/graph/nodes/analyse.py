@@ -1,4 +1,4 @@
-"""analyse_batch (parallel Send worker) and merge_analysis (deterministic fan-in)."""
+"""analyse_batch (parallel Send worker) and merge_analysis (deterministic fan-in: stats + evidence)."""
 
 import logging
 from datetime import UTC, datetime
@@ -8,6 +8,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.runtime import Runtime
 
 from scout.analysis.demand import compute_demand, compute_signals
+from scout.analysis.insights import build_evidence
 from scout.analysis.salary import compute_salary
 from scout.analysis.skills import compute_skills
 from scout.config import ADZUNA_COUNTRIES
@@ -128,4 +129,5 @@ def merge_analysis(state: ScoutState) -> dict:
         signals=signals,
         data_notes=notes,
     )
-    return {"stats": stats}
+    evidence = build_evidence(stats, relevant, request.role, plan.where)
+    return {"stats": stats, "evidence": evidence}

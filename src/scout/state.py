@@ -16,6 +16,7 @@ from scout.schemas import (
     SearchPlan,
 )
 from scout.schemas.analysis import BatchResult, MarketBaseline, MarketStats
+from scout.schemas.brief import BriefDraft, BriefEvidence, MarketBrief
 
 
 class ScoutInput(TypedDict):
@@ -42,7 +43,10 @@ class ScoutState(TypedDict, total=False):
     # Analysis
     batch_results: Annotated[list[BatchResult], operator.add]  # fan-in from parallel workers
     stats: MarketStats | None
+    evidence: BriefEvidence | None  # insight candidates, outlook, band: what the brief may say
 
     # Output
+    brief_draft: BriefDraft | None  # LLM wording, validated by finalize
+    brief: MarketBrief | None
     brief_markdown: str | None
     warnings: Annotated[list[str], operator.add]

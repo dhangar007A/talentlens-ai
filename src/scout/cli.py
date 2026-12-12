@@ -16,7 +16,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.types import Command
 
 from scout.checkpoint import make_checkpointer
-from scout.config import get_settings
+from scout.config import PROJECT_ROOT, get_settings
 from scout.context import build_context
 from scout.graph.builder import build_graph
 
@@ -30,7 +30,11 @@ def main() -> None:
         default=[],
         help="Pre-supplied answer to clarifying questions, used in order (repeatable).",
     )
-    parser.add_argument("--save", type=Path, help="Folder to save brief.md and transcript.md")
+    parser.add_argument(
+        "--save",
+        type=Path,
+        help="Folder for brief.json, brief.md, transcript.md (default runs/<thread>)",
+    )
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
 
@@ -67,14 +71,17 @@ def run(request: str, *, scripted_answers: list[str], save_dir: Path | None) -> 
         graph_input = Command(resume={"answers": answers})
 
     state = graph.get_state(config).values
-    brief = state.get("brief_markdown") or "(no brief produced)"
-    print("\n" + brief)
-    if save_dir:
-        save_dir.mkdir(parents=True, exist_ok=True)
-        transcript.append(f"\nCompleted {datetime.now(UTC).isoformat(timespec='seconds')}\n")
-        (save_dir / "brief.md").write_text(brief, encoding="utf-8")
-        (save_dir / "transcript.md").write_text("\n".join(transcript), encoding="utf-8")
-        print(f"\nSaved to {save_dir}")
+    markdown = state.get("brief_markdown") or "(no brief produced)"
+    print("\n" + markdown)
+
+    out = save_dir or PROJECT_ROOT / "runs" / thread_id
+    out.mkdir(parents=True, exist_ok=True)
+    transcript.append(f"\nCompleted {datetime.now(UTC).isoformat(timespec='seconds')}\n")
+    (out / "brief.md").write_text(markdown, encoding="utf-8")
+    if state.get("brief") is not None:
+        (out / "brief.json").write_text(state["brief"].model_dump_json(indent=2), encoding="utf-8")
+    (out / "transcript.md").write_text("\n".join(transcript), encoding="utf-8")
+    print(f"\nSaved brief.md, brief.json and transcript.md to {out}")
     return state
 
 
@@ -147,8 +154,14 @@ def describe(node: str, update: dict) -> str:
         stats = update["stats"]
         return (
             f"{stats.demand.relevant_postings} relevant postings, "
-            f"{stats.salary.disclosed} disclosed salaries, {stats.skills.distinct_skills} skills"
+            f"{stats.salary.disclosed} disclosed salaries, {stats.skills.distinct_skills} skills; "
+            f"outlook {update['evidence'].outlook.rating} (score {update['evidence'].outlook.score})"
         )
+    if node == "write_brief":
+        return "wording drafted" if update.get("brief_draft") else "LLM failed, template wording"
+    if node == "finalize":
+        replaced = [w for w in update.get("warnings", []) if "template sentence" in w]
+        return f"brief assembled; {len(replaced)} LLM sentence(s) replaced by templates"
     return "done"
 
 
