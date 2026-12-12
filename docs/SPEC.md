@@ -5,18 +5,18 @@ end to end and has a test or a sample run proving it. Weights are from the evalu
 
 ## 1. Minimum bar (MUST HAVE). Failing any of these is a fail.
 
-- [ ] **M1** LangGraph `StateGraph` with a typed state schema explainable field by field. `src/scout/state.py`
-- [ ] **M2** Clarify pause uses `interrupt()` and resumes with `Command(resume=...)`. `graph/nodes/clarify.py`
-- [ ] **M3** Checkpointer (`MemorySaver` / `InMemorySaver`) so a paused run resumes on the same `thread_id`. `graph/builder.py`
-- [ ] **M4** Conditional edge #1: request clear? -> clarify **or** skip. `graph/routing.py::route_after_intake`
+- [x] **M1** LangGraph `StateGraph` with a typed state schema explainable field by field. `src/scout/state.py`
+- [x] **M2** Clarify pause uses `interrupt()` and resumes with `Command(resume=...)`. `graph/nodes/clarify.py`
+- [x] **M3** Checkpointer (`MemorySaver` / `InMemorySaver`) so a paused run resumes on the same `thread_id`. `graph/builder.py`
+- [x] **M4** Conditional edge #1: request clear? -> clarify **or** skip. `graph/routing.py::route_after_intake`
 - [ ] **M5** Conditional edge #2: enough postings? -> analyse **or** broaden + fetch again (max 2 retries). `graph/routing.py::route_after_coverage`
-- [ ] **M6** Adzuna exposed as a LangChain `@tool`, **bound to the model** (`bind_tools`); model decides the calls. `tools/jobs_tool.py`, `graph/nodes/fetch.py`
+- [x] **M6** Adzuna exposed as a LangChain `@tool`, **bound to the model** (`bind_tools`); model decides the calls. `tools/jobs_tool.py`, `graph/nodes/fetch.py`
 - [ ] **M7** Brief produced via Pydantic models (`with_structured_output`), not parsed from free text. `schemas/brief.py`, `graph/nodes/brief.py`
 
 ## 2. Agent behaviour (spec steps 1-6)
 
-- [ ] **S1 Intake:** role, location, optional seniority / work mode / currency stored in typed state.
-- [ ] **S2 Clarify:** ambiguous request -> 1-3 targeted questions -> resume at same point with answers in state.
+- [x] **S1 Intake:** role, location, optional seniority / work mode / currency stored in typed state.
+- [x] **S2 Clarify:** ambiguous request -> 1-3 targeted questions -> resume at same point with answers in state.
       Clear request skips the pause. Vague answer -> at most one follow-up round, then proceed with stated assumptions.
 - [ ] **S3 Plan + gather:** search plan (title variants, location, date range, target count) -> tool calls -> dedupe.
       Too few postings -> broaden and retry (max 2) -> continue and **say so in the brief**.

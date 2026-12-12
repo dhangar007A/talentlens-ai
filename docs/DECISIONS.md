@@ -66,5 +66,20 @@ the interview. Format: context, decision, why, trade-off.
 - **Why:** Both means include Adzuna-predicted salaries, so the ratio is like for like. Comparing our disclosed-only
   median with an all-jobs mean that includes predictions would mix two different populations.
 
+## D14: Explicit `reject_request` exit instead of guessing a country
+- **Decision:** Router #1 has a third branch. With no role, or a location outside Adzuna's 19 countries after the
+  clarify rounds are used, the run ends with an explanation rather than searching a guessed country.
+- **Why:** Searching the wrong country would produce a confident-looking brief about the wrong market ("garbage").
+
+## D15: Title-relevance filter runs inside the tool; the model picks queries, the plan pins location
+- **Decision:** `search_jobs` takes only `query`, `pages`, `title_only`. Location, country, date range and
+  exclusions come from `search_plan` through `ToolRuntime`. Postings whose title does not contain every word of the
+  query or a planned variant are dropped before the model sees the counts.
+- **Why:** The model genuinely decides how to search (which variants, how deep) but cannot drift to another
+  market, and it sees "64 fetched, 12 relevant" so it can change strategy. Phase 1 runs showed a bare "Programmer"
+  variant pulling in "Statistical Programmer", so the plan prompt now forbids single generic words.
+- **Trade-off:** Word-prefix matching is crude ("data" matches "database"); the LLM relevance check in batch
+  analysis (Phase 2) is the second filter.
+
 ## D12: Dependencies via LangGraph runtime context, not state
 - **Why:** State must stay serialisable for the checkpointer; injecting the LLM/client lets tests run offline.

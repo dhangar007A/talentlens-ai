@@ -20,6 +20,8 @@ flowchart TD
     load_prefs --> intake[intake<br/>LLM: parse + assess clarity]
     intake -->|route_after_intake| decide1{request clear?}
     decide1 -->|no, rounds < 2| clarify[[clarify<br/>interrupt: 1-3 questions]]
+    decide1 -->|no role / unsupported country| reject[reject_request<br/>explain + stop]
+    reject --> END
     clarify --> intake
     decide1 -->|yes / rounds used| plan[plan_search<br/>LLM: SearchPlan]
     plan -->|review enabled| review[[review_plan<br/>interrupt: approve / edit]]
@@ -71,6 +73,10 @@ Reducers are explicit so concurrent writes (Send fan-out) and loops are well def
 Per-run dependencies (settings, LLM factory, Adzuna client) are passed through the LangGraph **runtime context**
 (`context_schema`), not state, so state stays serialisable and tests can inject fakes.
 
+The checkpointer is built by `scout.checkpoint.make_checkpointer()`, which registers every Pydantic model stored in
+state with the serializer (`allowed_msgpack_modules`). LangGraph refuses to restore unregistered classes, so **a new
+model stored in state must be added to `STATE_MODEL_MODULES`**.
+
 ## 4. Nodes
 
 | Node | Kind | Reads | Writes | Notes |
@@ -78,11 +84,12 @@ Per-run dependencies (settings, LLM factory, Adzuna client) are passed through t
 | `load_preferences` | Store | `runtime.store` | `preferences` | Namespace `("users", user_id, "preferences")`. Missing -> defaults. |
 | `intake` | LLM (structured) | raw_request, clarifications, preferences | request, assessment | Rubric: ambiguous role family, ambiguous location scope, unsupported country. Deterministic post-checks override (e.g. country not in Adzuna list -> not clear). |
 | `clarify` | **interrupt** | assessment | clarifications, clarify_rounds | `interrupt({"type": "clarification", "questions": [...]})`. Nothing before it has side effects. |
-| `plan_search` | LLM (structured) | request | search_plan | 2-5 title variants, `title_only`, exclusions, `max_days_old=30`, `target_postings` (default 100). |
+| `reject_request` | deterministic | request, warnings | brief_markdown, warnings | Ends cleanly when there is no role or no supported country after clarification. |
+| `plan_search` | LLM (structured) | request | search_plan | 1-5 title variants, exclusions, `max_days_old=30`, `target_postings` (default 100). Clamped by `sanitise_plan`; the request decides the country. |
 | `review_plan` | **interrupt** | search_plan | search_plan, plan_review | Enabled via context `review_plan=True`. Resume `{"action": "approve"}` or `{"action": "edit", "plan": {...}}` (validated with Pydantic). |
 | `fetch_agent` | LLM + `bind_tools` | search_plan, messages | messages | Model chooses which variants / pages to call. Budget enforced by router. |
-| `tools` | `ToolNode([search_jobs])` | messages | messages | Tool uses `response_format="content_and_artifact"`: compact summary for the model, full postings as artifact. |
-| `collect_postings` | deterministic | messages (artifacts) | postings, fetch_log, market_baseline | Normalise, title-relevance filter, dedupe, one baseline call. |
+| `tools` | `ToolNode([search_jobs])` | messages | messages | Model chooses `query`, `pages` (1-5), `title_only`; location/country/date range come from `search_plan` via `ToolRuntime`. Title-relevance filter runs in the tool so the model sees relevant counts. `content_and_artifact`: compact summary for the model, postings as artifact. |
+| `collect_postings` | deterministic | messages (artifacts) | postings, fetch_log, messages | Moves artifacts into state (reducer dedupes) and clears `messages` so each attempt starts fresh. Baseline call added in Phase 2. |
 | `broaden_search` | deterministic (+ optional LLM) | search_plan, fetch_attempt | search_plan, fetch_attempt, warnings | Ladder: 1) city -> region/country, +more title variants, `max_days_old` 30->60; 2) drop `title_only` + seniority, 90 days. |
 | `analyse_batch` | LLM (structured), **Send worker** | `{batch, request}` | batch_results | Per posting: `is_relevant`, `skills` (canonical names), `seniority`, `work_mode`. Batches of ~50 postings. |
 | `merge_analysis` | deterministic | postings, batch_results, market_baseline | stats | Calls pure functions in `analysis/` (salary, skills, demand, outlook, confidence). |
@@ -92,8 +99,9 @@ Per-run dependencies (settings, LLM factory, Adzuna client) are passed through t
 ## 5. Routers (`src/scout/graph/routing.py`)
 
 ```python
-def route_after_intake(state) -> Literal["clarify", "plan_search"]:
-    # not clear AND clarify_rounds < MAX_CLARIFY_ROUNDS -> "clarify", else "plan_search"
+def route_after_intake(state) -> Literal["clarify", "plan_search", "reject_request"]:
+    # not clear AND has questions AND clarify_rounds < MAX_CLARIFY_ROUNDS -> "clarify"
+    # no role or no supported country_code -> "reject_request", else "plan_search"
 
 def route_after_plan(state, runtime) -> Literal["review_plan", "fetch_agent"]
 
