@@ -81,5 +81,32 @@ the interview. Format: context, decision, why, trade-off.
 - **Trade-off:** Word-prefix matching is crude ("data" matches "database"); the LLM relevance check in batch
   analysis (Phase 2) is the second filter.
 
+## D16: Broadening = LLM picks the wider location, code picks everything else
+- **Decision:** `broaden_search` asks the LLM for the next-broader location and up to 3 new titles; code fixes the
+  date window ladder (60 then 90 days), rejects single-word or duplicate titles, and falls back to "drop the most
+  specific part of the location" if the LLM fails. Retries stop early on auth errors or an exhausted budget.
+- **Why:** Knowing that Leeds sits in West Yorkshire needs world knowledge; the rest should be predictable.
+  The live "Underwater Welder, Leeds" run went Leeds -> West Yorkshire -> England and ended with an honest
+  "0 postings, directional only" warning instead of crashing.
+
+## D17: Request budget with a reserve and in-run memo
+- **Decision:** 15 Adzuna requests per run; the fetch loop leaves 1 for the baseline call; identical requests
+  in one run are served from memory.
+- **Why:** The first niche run spent its 12-request budget repeating dead searches on each retry and lost the
+  baseline. The free tier allows ~250 requests/day, so waste matters.
+
+## D18: Skills are filtered in code as well as in the prompt
+- **Decision:** `compute_skills` drops a small list of generic topics ("data analysis", "analytics",
+  "software development", "cloud") and the role's own name, on top of the prompt instruction.
+- **Why:** Live runs showed the model still returning "data science" and "analytics" for Data Analysts.
+  Skill shares remain low (top skill 10-15%) because descriptions are 500-char snippets. The brief must present
+  them as lower bounds.
+
+## D19: Postings the LLM did not analyse still count
+- **Decision:** In `merge_analysis`, a posting is relevant if the LLM said so **or** it has no extraction (failed
+  batch / dropped id). Such postings count toward volume and pay but not skills, and a data note says so.
+- **Why:** They already passed the title filter; dropping them would make a transient LLM failure shrink the
+  market. Spec: "graceful handling of failures".
+
 ## D12: Dependencies via LangGraph runtime context, not state
 - **Why:** State must stay serialisable for the checkpointer; injecting the LLM/client lets tests run offline.

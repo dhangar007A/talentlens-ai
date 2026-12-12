@@ -33,7 +33,8 @@ flowchart TD
     collect --> coverage{route_after_coverage<br/>enough postings?}
     coverage -->|too few, retries < 2| broaden[broaden_search<br/>widen plan]
     broaden --> fetch_agent
-    coverage -->|enough / retries used| fan{fan_out_batches<br/>Send API}
+    coverage -->|enough / retries used / fatal API error| prep[prepare_analysis<br/>thin-data warning + baseline call]
+    prep --> fan{fan_out_batches<br/>Send API}
     fan -->|Send x N| analyse[analyse_batch<br/>LLM: per-posting extraction]
     analyse --> merge[merge_analysis<br/>deterministic stats]
     merge --> brief[write_brief<br/>LLM: MarketBrief]
@@ -58,13 +59,14 @@ Reducers are explicit so concurrent writes (Send fan-out) and loops are well def
 | `clarify_rounds` | `int` | overwrite | clarify | Bounds the clarify loop (max 2). |
 | `preferences` | `UserPreferences` | overwrite | load_preferences | Long-term memory from Store (currency, country, seniority). |
 | `search_plan` | `SearchPlan \| None` | overwrite | plan_search, review_plan, broaden_search | Title variants, where, country, max_days_old, target_postings. |
+| `search_adjustments` | `list[str]` | append | broaden_search | What each retry widened (location, window, titles). Run notes + fetch prompt. |
 | `plan_review` | `PlanReview \| None` | overwrite | review_plan | Approved as-is or edited by the user (run notes). |
 | `messages` | `list[AnyMessage]` | `add_messages` | fetch_agent, tools | Tool-calling conversation for the fetch loop only. |
 | `fetch_attempt` | `int` | overwrite | broaden_search | 0 = first fetch, max 2 retries. Read by router #2. |
 | `fetch_log` | `list[FetchRecord]` | append | collect_postings | Each API call: params, results, total count, error. Run-notes evidence. |
 | `postings` | `list[Posting]` | custom `merge_postings` (dedupe by id + fuzzy key) | collect_postings | Normalised, deduplicated postings: the evidence base. |
-| `market_baseline` | `MarketBaseline \| None` | overwrite | collect_postings | All-jobs count + mean salary for the location (outlook signals). |
-| `batch_results` | `list[BatchExtraction]` | `operator.add` | analyse_batch (parallel) | Fan-in target for Send workers. |
+| `market_baseline` | `MarketBaseline \| None` | overwrite | prepare_analysis | All-jobs count + mean salary for the final search location (outlook signals). |
+| `batch_results` | `list[BatchResult]` | `operator.add` | analyse_batch (parallel) | Fan-in target for Send workers: extractions per batch, or the error if the batch failed. |
 | `stats` | `MarketStats \| None` | overwrite | merge_analysis | All computed numbers: demand, salary, skills, outlook signals. |
 | `brief` | `MarketBrief \| None` | overwrite | write_brief, finalize | Final structured output. |
 | `brief_markdown` | `str \| None` | overwrite | finalize | Rendered Markdown (deterministic, from `brief`). |
@@ -90,9 +92,10 @@ model stored in state must be added to `STATE_MODEL_MODULES`**.
 | `fetch_agent` | LLM + `bind_tools` | search_plan, messages | messages | Model chooses which variants / pages to call. Budget enforced by router. |
 | `tools` | `ToolNode([search_jobs])` | messages | messages | Model chooses `query`, `pages` (1-5), `title_only`; location/country/date range come from `search_plan` via `ToolRuntime`. Title-relevance filter runs in the tool so the model sees relevant counts. `content_and_artifact`: compact summary for the model, postings as artifact. |
 | `collect_postings` | deterministic | messages (artifacts) | postings, fetch_log, messages | Moves artifacts into state (reducer dedupes) and clears `messages` so each attempt starts fresh. Baseline call added in Phase 2. |
-| `broaden_search` | deterministic (+ optional LLM) | search_plan, fetch_attempt | search_plan, fetch_attempt, warnings | Ladder: 1) city -> region/country, +more title variants, `max_days_old` 30->60; 2) drop `title_only` + seniority, 90 days. |
-| `analyse_batch` | LLM (structured), **Send worker** | `{batch, request}` | batch_results | Per posting: `is_relevant`, `skills` (canonical names), `seniority`, `work_mode`. Batches of ~50 postings. |
-| `merge_analysis` | deterministic | postings, batch_results, market_baseline | stats | Calls pure functions in `analysis/` (salary, skills, demand, outlook, confidence). |
+| `broaden_search` | LLM (structured) + deterministic ladder | search_plan, fetch_log, postings | search_plan, fetch_attempt, search_adjustments | LLM proposes the next-broader location (Leeds -> West Yorkshire -> England) and up to 3 new title variants; code sets the window (retry 1: 60 days, retry 2: 90) and filters variants. LLM failure -> drop the most specific part of "City, Region", else nationwide. |
+| `prepare_analysis` | deterministic + 1 API call | postings, search_plan | market_baseline, warnings | Thin-data warning when below `MIN_POSTINGS`; all-jobs baseline for the final location (uses the request kept back by `BASELINE_RESERVE`). |
+| `analyse_batch` | LLM (structured), **Send worker** | `BatchInput{batch, batch_index, request}` | batch_results | Per posting: `is_relevant`, `skills` (standard names), `seniority`, `work_mode`. Drops ids not in its batch. Failure -> `BatchResult.error`, never raises. |
+| `merge_analysis` | deterministic | postings, batch_results, fetch_log, market_baseline | stats | Relevant = LLM says relevant, or not analysed (it passed the title filter). Calls `analysis/` demand, salary, skills, signals. |
 | `write_brief` | LLM (structured) | stats, request, clarifications | brief | Writes summary, insight wording, recommended title. Numbers are copied from `stats`, never generated. |
 | `finalize` | deterministic + Store | brief, stats | brief, brief_markdown | Overwrites numeric fields from `stats`, sets confidence tags + outlook from code, renders Markdown, saves preferences. |
 
@@ -108,15 +111,17 @@ def route_after_plan(state, runtime) -> Literal["review_plan", "fetch_agent"]
 def route_fetch_loop(state) -> Literal["tools", "collect_postings"]:
     # last AI message has tool_calls AND tool-call budget left -> "tools"
 
-def route_after_coverage(state) -> Literal["broaden_search", "fan_out"]:
-    # relevant postings < MIN_POSTINGS AND fetch_attempt < MAX_FETCH_RETRIES -> "broaden_search"
+def route_after_coverage(state) -> Literal["broaden_search", "prepare_analysis"]:
+    # postings < MIN_POSTINGS AND fetch_attempt < MAX_FETCH_RETRIES
+    #   AND no fatal fetch error (auth failure, budget used up) -> "broaden_search"
 
-def fan_out_batches(state) -> list[Send] | Literal["merge_analysis"]:
+def fan_out_batches(state) -> list[Send] | Literal["merge_analysis"]:   # edge from prepare_analysis
     # [Send("analyse_batch", {"batch": b, "batch_index": i, "request": ...}) for each batch]
+    # no postings -> "merge_analysis" directly
 ```
 
 Constants live in `src/scout/config.py`: `MAX_CLARIFY_ROUNDS=2`, `MAX_FETCH_RETRIES=2`, `MIN_POSTINGS=25`,
-`BATCH_SIZE=50`, `MAX_TOOL_CALLS_PER_ATTEMPT=6`.
+`BATCH_SIZE=50`, `MAX_TOOL_CALLS_PER_ATTEMPT=6`, `BASELINE_RESERVE=1`.
 
 ## 6. Human-in-the-loop mechanics
 

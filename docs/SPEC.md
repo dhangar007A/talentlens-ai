@@ -9,7 +9,7 @@ end to end and has a test or a sample run proving it. Weights are from the evalu
 - [x] **M2** Clarify pause uses `interrupt()` and resumes with `Command(resume=...)`. `graph/nodes/clarify.py`
 - [x] **M3** Checkpointer (`MemorySaver` / `InMemorySaver`) so a paused run resumes on the same `thread_id`. `graph/builder.py`
 - [x] **M4** Conditional edge #1: request clear? -> clarify **or** skip. `graph/routing.py::route_after_intake`
-- [ ] **M5** Conditional edge #2: enough postings? -> analyse **or** broaden + fetch again (max 2 retries). `graph/routing.py::route_after_coverage`
+- [x] **M5** Conditional edge #2: enough postings? -> analyse **or** broaden + fetch again (max 2 retries). `graph/routing.py::route_after_coverage`
 - [x] **M6** Adzuna exposed as a LangChain `@tool`, **bound to the model** (`bind_tools`); model decides the calls. `tools/jobs_tool.py`, `graph/nodes/fetch.py`
 - [ ] **M7** Brief produced via Pydantic models (`with_structured_output`), not parsed from free text. `schemas/brief.py`, `graph/nodes/brief.py`
 
@@ -18,18 +18,18 @@ end to end and has a test or a sample run proving it. Weights are from the evalu
 - [x] **S1 Intake:** role, location, optional seniority / work mode / currency stored in typed state.
 - [x] **S2 Clarify:** ambiguous request -> 1-3 targeted questions -> resume at same point with answers in state.
       Clear request skips the pause. Vague answer -> at most one follow-up round, then proceed with stated assumptions.
-- [ ] **S3 Plan + gather:** search plan (title variants, location, date range, target count) -> tool calls -> dedupe.
+- [x] **S3 Plan + gather:** search plan (title variants, location, date range, target count) -> tool calls -> dedupe.
       Too few postings -> broaden and retry (max 2) -> continue and **say so in the brief**.
-- [ ] **S4 Analyse:** demand & volume (count, recency, top employers); compensation (median, P25-P75, disclosure
+- [x] **S4 Analyse:** demand & volume (count, recency, top employers); compensation (median, P25-P75, disclosure
       share, one currency + period); skills (counted once per posting, variants merged). Batch when > 200 postings.
 - [ ] **S5 Brief (JSON + Markdown):** summary (2-3 sentences), insights (each with confidence tag + posting count),
       recommendations (title, salary band, top skills), hiring outlook (exactly one + one-line reason),
       run notes (questions + answers, postings analysed, assumptions).
 - [ ] **S6 Edge cases, no crash / no garbage:**
-  - [ ] > 200 postings (batching)
-  - [ ] niche role / small location (few postings, honest low confidence)
+  - [x] > 200 postings (batching)
+  - [x] niche role / small location (few postings, honest low confidence)
   - [ ] vague request **and** vague answer to a clarifying question
-  - [ ] missing / inconsistent salary (hourly vs annual, none at all, Adzuna-predicted salaries)
+  - [x] missing / inconsistent salary (hourly vs annual, none at all, Adzuna-predicted salaries)
   - [ ] Adzuna rate limits (429), timeouts, 5xx, bad credentials, unsupported country
 
 ## 3. Good to have (RECOMMENDED)
@@ -37,7 +37,7 @@ end to end and has a test or a sample run proving it. Weights are from the evalu
 - [ ] **G1** Minimal web UI that handles the pause(s). FastAPI + React in `src/scout/api/`, `frontend/`
 - [ ] **G2** Deployed app with a public link (Render, Docker)
 - [ ] **G3** Second pause: user approves or edits the search plan before fetching. `graph/nodes/review_plan.py`
-- [ ] **G4** Parallel batch analysis with the `Send` API. `graph/routing.py::fan_out_batches`
+- [x] **G4** Parallel batch analysis with the `Send` API. `graph/routing.py::fan_out_batches`
 - [ ] **G5** Retries + fallback model on malformed LLM output. `src/scout/llm.py`
 
 ## 4. Stretch (BONUS)
