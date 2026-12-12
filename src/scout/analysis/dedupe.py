@@ -43,6 +43,12 @@ def merge_postings(existing: list[Posting], new: list[Posting]) -> list[Posting]
     return merged
 
 
+def head_noun_matches(title: str, query: str) -> bool:
+    """True if the title contains the query's last word (its head noun: 'Welder', 'Analyst')."""
+    words = _norm(query).split()
+    return bool(words) and any(tw.startswith(words[-1]) for tw in _norm(title).split())
+
+
 def title_matches(title: str, variants: list[str]) -> bool:
     """True if every word of at least one title variant appears in the posting title.
 

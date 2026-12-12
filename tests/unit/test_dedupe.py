@@ -1,4 +1,4 @@
-from scout.analysis.dedupe import merge_postings, title_matches
+from scout.analysis.dedupe import head_noun_matches, merge_postings, title_matches
 from scout.schemas import Posting
 
 
@@ -34,6 +34,12 @@ def test_merge_does_not_mutate_inputs():
     existing = [posting("1", "Data Analyst", city="Austin")]
     merge_postings(existing, [posting("2", "Data Analyst", city="Dallas")])
     assert existing[0].cities == ["Austin"]
+
+
+def test_head_noun_matches_last_query_word():
+    assert head_noun_matches("Welder (Diving Projects)", "Underwater Welder")
+    assert not head_noun_matches("Commercial Diver", "Underwater Welder")
+    assert not head_noun_matches("Welder", "")
 
 
 def test_title_matches_all_words_with_prefixes():
