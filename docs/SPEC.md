@@ -11,7 +11,7 @@ end to end and has a test or a sample run proving it. Weights are from the evalu
 - [x] **M4** Conditional edge #1: request clear? -> clarify **or** skip. `graph/routing.py::route_after_intake`
 - [x] **M5** Conditional edge #2: enough postings? -> analyse **or** broaden + fetch again (max 2 retries). `graph/routing.py::route_after_coverage`
 - [x] **M6** Adzuna exposed as a LangChain `@tool`, **bound to the model** (`bind_tools`); model decides the calls. `tools/jobs_tool.py`, `graph/nodes/fetch.py`
-- [ ] **M7** Brief produced via Pydantic models (`with_structured_output`), not parsed from free text. `schemas/brief.py`, `graph/nodes/brief.py`
+- [x] **M7** Brief produced via Pydantic models (`with_structured_output`), not parsed from free text. `schemas/brief.py`, `graph/nodes/outputs.py`
 
 ## 2. Agent behaviour (spec steps 1-6)
 
@@ -22,7 +22,7 @@ end to end and has a test or a sample run proving it. Weights are from the evalu
       Too few postings -> broaden and retry (max 2) -> continue and **say so in the brief**.
 - [x] **S4 Analyse:** demand & volume (count, recency, top employers); compensation (median, P25-P75, disclosure
       share, one currency + period); skills (counted once per posting, variants merged). Batch when > 200 postings.
-- [ ] **S5 Brief (JSON + Markdown):** summary (2-3 sentences), insights (each with confidence tag + posting count),
+- [x] **S5 Brief (JSON + Markdown):** summary (2-3 sentences), insights (each with confidence tag + posting count),
       recommendations (title, salary band, top skills), hiring outlook (exactly one + one-line reason),
       run notes (questions + answers, postings analysed, assumptions).
 - [ ] **S6 Edge cases, no crash / no garbage:**
@@ -38,7 +38,7 @@ end to end and has a test or a sample run proving it. Weights are from the evalu
 - [ ] **G2** Deployed app with a public link (Render, Docker)
 - [ ] **G3** Second pause: user approves or edits the search plan before fetching. `graph/nodes/review_plan.py`
 - [x] **G4** Parallel batch analysis with the `Send` API. `graph/routing.py::fan_out_batches`
-- [ ] **G5** Retries + fallback model on malformed LLM output. `src/scout/llm.py`
+- [x] **G5** Retries + fallback model on malformed LLM output. `src/scout/llm.py` (`tests/unit/test_llm_fallback.py`), plus template fallback per node
 
 ## 4. Stretch (BONUS)
 

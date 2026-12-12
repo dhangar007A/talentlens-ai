@@ -16,7 +16,8 @@ the interview. Format: context, decision, why, trade-off.
 
 ## D3: Numbers are computed in code, never by the LLM
 - **Decision:** LLM extracts per-posting facts (relevance, skills) and writes prose; `analysis/` computes every
-  statistic; `finalize` overwrites numeric fields in the brief from `stats`.
+  statistic and writes a plain fact sentence per insight; the LLM rewords those sentences, and `finalize`
+  rejects any wording containing a number that is not in the evidence (D21).
 - **Why:** "Every number traces back to real postings" (Output quality, 20%). LLMs miscount and hallucinate.
 - **Trade-off:** Two-step design (extract -> compute -> narrate) costs one more LLM call.
 
@@ -44,16 +45,26 @@ the interview. Format: context, decision, why, trade-off.
 - **Why:** `salary_is_predicted=1` is Adzuna's model estimate, not employer evidence. Counting it would inflate the
   disclosure share and blur the band.
 
-## D9: Confidence thresholds (initial, tune after Phase 2 data)
-- High ≥ 30 supporting postings + consistent signal; Medium 10-29 or mixed; Low < 10.
-  Salary: High ≥ 20 disclosed, Medium 8-19, Low < 8.
-- **Why:** Below ~10 a single employer can dominate; ≥ 30 gives stable medians and skill shares.
-  _Update with evidence from real runs._
+## D9: Confidence thresholds
+- High ≥ 30 supporting postings; Medium 10-29; Low < 10. Salary: High ≥ 20 disclosed, Medium 8-19, Low < 8, and
+  one level lower when the P25-P75 spread exceeds 60% of the median. Skills and the Adzuna pay premium are capped
+  at Medium. Every insight carries a one-line `confidence_reason` ("5 disclosed salaries (Medium needs 8+)").
+- **Why:** Below ~10 a single employer can dominate; ≥ 30 gives stable medians and shares. Live runs confirmed the
+  split: Bangalore had 56 postings but only 5 disclosed salaries (pay = Low, demand = High); Austin had 218 postings
+  and 42 usable salaries (both High).
+- **Trade-off:** Fixed thresholds ignore market size; a per-country calibration is listed under "What's next".
 
 ## D10: Rule-based hiring outlook, LLM phrases the reason
-- **Why:** Job ads measure demand, not talent supply, so any outlook is a heuristic. Making it a transparent rule
-  (demand share vs local baseline, recency, pay premium, niche-skill share) is explainable and honest.
-- **Trade-off:** Thresholds are judgement calls; documented as a limitation.
+- **Decision:** Five signals, each +1 (more competition for candidates), 0 or -1: demand share of all local ads
+  (≥ 2% / < 0.5%), share posted in the last 7 days (≥ 50% / < 20%), Adzuna pay premium (≥ 1.5x / ≤ 1.0x), senior
+  share (≥ 60%) and volume (≥ 100 relevant postings). Score ≥ 3 Hard to fill, 1-2 Competitive, ≤ 0 Favourable.
+  Fewer than 10 postings gives a neutral Competitive with Low confidence. Confidence: High with ≥ 100 postings and
+  all 5 signals, Medium with ≥ 25 postings and ≥ 3 signals.
+- **Why:** Job ads measure demand, not talent supply, so any outlook is a heuristic. A transparent score with the
+  signals printed in the brief is explainable and honest. Austin Software Engineer scored 5 (Hard to fill);
+  Bangalore Data Analyst scored 0 (Favourable: low demand share offsets a senior-heavy mix).
+- **Trade-off:** Thresholds are judgement calls; documented as a limitation. The first live run showed the LLM
+  citing a +1 signal as a reason for "Favourable", so the prompt now explains the sign of each score.
 
 ## D11: FastAPI + React frontend served from one container; Render deployment
 - **Why:** A custom UI makes the two pauses explicit; one container keeps deployment simple.
@@ -107,6 +118,29 @@ the interview. Format: context, decision, why, trade-off.
   batch / dropped id). Such postings count toward volume and pay but not skills, and a data note says so.
 - **Why:** They already passed the title filter; dropping them would make a transient LLM failure shrink the
   market. Spec: "graceful handling of failures".
+
+## D20: Two-step brief: code writes the facts, the LLM writes the wording
+- **Decision:** `merge_analysis` builds `BriefEvidence` (one fact sentence per insight with confidence, posting ids
+  and caveat). `write_brief` returns a `BriefDraft` that only rewords those facts by id. `finalize` assembles the
+  `MarketBrief` from evidence + draft. If the LLM fails, every sentence falls back to the code-written fact.
+- **Why:** The LLM cannot add an insight, drop a caveat, change a confidence tag or pick the outlook rating, yet
+  the brief still reads like a person wrote it for a hiring client. A full LLM outage still produces a brief.
+- **Trade-off:** Insight set is fixed by code (8 candidates); a novel pattern the code does not compute will not
+  appear.
+
+## D21: Number validator with template fallback
+- **Decision:** `analysis/validation.py` extracts every number from the LLM wording (commas and trailing zeros
+  normalised) and checks it against numbers in the evidence text. Any unknown number replaces that sentence with
+  the code-written fact and records a warning in run notes.
+- **Why:** Prompts reduce but do not prevent invented numbers ("about 1.5 million"). The check is cheap and makes
+  "every number traces back to real postings" a guarantee rather than a hope.
+- **Trade-off:** Rejects harmless rewordings such as "half" written as "50%" when 50 is not in the evidence. In
+  both live sample runs no sentence was rejected.
+
+## D22: Lead skills are restricted to the computed top skills
+- **Decision:** `finalize` keeps only LLM-picked skills whose canonical key matches a computed top skill, tops up
+  to 3 from the top list and caps at 6.
+- **Why:** The model otherwise adds plausible but unsupported skills ("Tableau" for a Data Analyst).
 
 ## D12: Dependencies via LangGraph runtime context, not state
 - **Why:** State must stay serialisable for the checkpointer; injecting the LLM/client lets tests run offline.

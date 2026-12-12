@@ -36,9 +36,9 @@ flowchart TD
     coverage -->|enough / retries used / fatal API error| prep[prepare_analysis<br/>thin-data warning + baseline call]
     prep --> fan{fan_out_batches<br/>Send API}
     fan -->|Send x N| analyse[analyse_batch<br/>LLM: per-posting extraction]
-    analyse --> merge[merge_analysis<br/>deterministic stats]
-    merge --> brief[write_brief<br/>LLM: MarketBrief]
-    brief --> finalize[finalize<br/>validate + render MD + save prefs]
+    analyse --> merge[merge_analysis<br/>deterministic stats + evidence]
+    merge --> brief[write_brief<br/>LLM: BriefDraft wording]
+    brief --> finalize[finalize<br/>validate numbers + assemble MarketBrief + render MD]
     finalize --> END([END])
 ```
 
@@ -68,7 +68,9 @@ Reducers are explicit so concurrent writes (Send fan-out) and loops are well def
 | `market_baseline` | `MarketBaseline \| None` | overwrite | prepare_analysis | All-jobs count + mean salary for the final search location (outlook signals). |
 | `batch_results` | `list[BatchResult]` | `operator.add` | analyse_batch (parallel) | Fan-in target for Send workers: extractions per batch, or the error if the batch failed. |
 | `stats` | `MarketStats \| None` | overwrite | merge_analysis | All computed numbers: demand, salary, skills, outlook signals. |
-| `brief` | `MarketBrief \| None` | overwrite | write_brief, finalize | Final structured output. |
+| `evidence` | `BriefEvidence \| None` | overwrite | merge_analysis | What the brief may say: insight candidates (fact sentence, confidence + reason, posting ids, caveat), rule-based outlook, salary band, top titles/skills. |
+| `brief_draft` | `BriefDraft \| None` | overwrite | write_brief | LLM wording only (summary, insight phrasing, title, lead skills, outlook reason). `None` if the LLM failed. |
+| `brief` | `MarketBrief \| None` | overwrite | finalize | Final structured output: evidence + validated wording + run notes + cited sources. |
 | `brief_markdown` | `str \| None` | overwrite | finalize | Rendered Markdown (deterministic, from `brief`). |
 | `warnings` | `list[str]` | append | any node | Non-fatal issues surfaced in run notes. |
 
@@ -95,9 +97,9 @@ model stored in state must be added to `STATE_MODEL_MODULES`**.
 | `broaden_search` | LLM (structured) + deterministic ladder | search_plan, fetch_log, postings | search_plan, fetch_attempt, search_adjustments | LLM proposes the next-broader location (Leeds -> West Yorkshire -> England) and up to 3 new title variants; code sets the window (retry 1: 60 days, retry 2: 90) and filters variants. LLM failure -> drop the most specific part of "City, Region", else nationwide. |
 | `prepare_analysis` | deterministic + 1 API call | postings, search_plan | market_baseline, warnings | Thin-data warning when below `MIN_POSTINGS`; all-jobs baseline for the final location (uses the request kept back by `BASELINE_RESERVE`). |
 | `analyse_batch` | LLM (structured), **Send worker** | `BatchInput{batch, batch_index, request}` | batch_results | Per posting: `is_relevant`, `skills` (standard names), `seniority`, `work_mode`. Drops ids not in its batch. Failure -> `BatchResult.error`, never raises. |
-| `merge_analysis` | deterministic | postings, batch_results, fetch_log, market_baseline | stats | Relevant = LLM says relevant, or not analysed (it passed the title filter). Calls `analysis/` demand, salary, skills, signals. |
-| `write_brief` | LLM (structured) | stats, request, clarifications | brief | Writes summary, insight wording, recommended title. Numbers are copied from `stats`, never generated. |
-| `finalize` | deterministic + Store | brief, stats | brief, brief_markdown | Overwrites numeric fields from `stats`, sets confidence tags + outlook from code, renders Markdown, saves preferences. |
+| `merge_analysis` | deterministic | postings, batch_results, fetch_log, market_baseline | stats, evidence | Relevant = LLM says relevant, or not analysed (it passed the title filter). Calls `analysis/` demand, salary, skills, signals, then `build_evidence` (confidence + outlook rules). |
+| `write_brief` | LLM (structured) | evidence, request, clarifications | brief_draft, warnings | Words the brief around the fact sentences. Prompt: copy numbers exactly, never change confidence or rating. Failure -> `brief_draft=None` + warning. |
+| `finalize` | deterministic (+ Store in Phase 4) | evidence, brief_draft, postings, fetch_log, warnings | brief, brief_markdown, warnings | Any LLM sentence with a number not in the evidence is replaced by the code-written fact (warning recorded). Confidence, rating, band, signals always from evidence; lead skills restricted to real top skills. Adds run notes + cited source postings, renders Markdown (`render/markdown.py`). |
 
 ## 5. Routers (`src/scout/graph/routing.py`)
 
@@ -159,10 +161,17 @@ Resume values:
 - `MarketStats`: demand (relevant_count, total_market_count, recency buckets, top_employers), salary (n_disclosed,
   disclosure_share, median, p25, p75, currency, period="annual", excluded_predicted), skills (top N with count +
   share), outlook_signals, data_quality notes
-- `MarketBrief`: summary, insights[Insight], recommendations(Recommendation), hiring_outlook(HiringOutlook), run_notes(RunNotes)
-  - `Insight`: dimension (demand | compensation | skills), finding, confidence (High | Medium | Low),
-    evidence_count, posting_ids (sample), caveat?
-  - `HiringOutlook`: rating (Favourable | Competitive | Hard to fill), reason (one line)
+- `BriefEvidence` (code): candidates[InsightCandidate], outlook(OutlookAssessment), top_titles, top_skills, salary_band?
+- `BriefDraft` (LLM): summary, insights[{id, finding}], recommended_title, title_rationale, lead_skills,
+  skills_rationale, outlook_reason
+- `MarketBrief`: role, location, country_code, date_window_days, generated_at, summary, insights[Insight],
+  recommendations(Recommendations), hiring_outlook(HiringOutlook), run_notes(RunNotes), sources[SourcePosting]
+  - `Insight`: id, dimension (demand | compensation | skills), finding, confidence (High | Medium | Low),
+    confidence_reason, evidence_count, posting_ids (sample), caveat?
+  - `Recommendations`: job_title + rationale, salary_band? + guidance, lead_skills + rationale
+  - `HiringOutlook`: rating (Favourable | Competitive | Hard to fill), reason (one line), confidence, signals
+  - `RunNotes`: request, questions_asked, postings_fetched/analysed, searches, search_adjustments, assumptions,
+    data_notes, warnings
 
 Every schema field gets a `Field(description=...)`; these descriptions are part of the prompt.
 
@@ -174,11 +183,16 @@ Every schema field gets a `Field(description=...)`; these descriptions are part 
 - **Skills:** alias map (`postgres` / `postgresql` -> `PostgreSQL`) + case/punctuation normalisation + LLM canonical
   names; `set()` per posting so each posting counts a skill once; report count and share of analysed postings.
 - **Demand:** relevant count, Adzuna total count, share posted in ≤ 7 / ≤ 30 days, top 5 employers by postings.
-- **Confidence (initial thresholds, tune in Phase 3, justify in DECISIONS):**
-  High ≥ 30 supporting postings and a consistent signal; Medium 10-29 or mixed; Low < 10.
-  Salary uses disclosed-salary count instead of posting count (High ≥ 20, Medium 8-19, Low < 8).
-- **Hiring outlook:** rule-based from signals (demand share vs location baseline, recency/urgency, pay premium vs
-  local mean, seniority/niche skill share). The rule picks the rating; the LLM only phrases the one-line reason.
+- **Confidence (`analysis/confidence.py`, DECISIONS D9):** High ≥ 30 supporting postings; Medium 10-29; Low < 10.
+  Salary uses the disclosed-salary count (High ≥ 20, Medium 8-19, Low < 8) and drops one level when the middle
+  50% is wider than 60% of the median. Skills are capped at Medium (snippets); the Adzuna pay-premium insight is
+  capped at Medium (includes estimates). Each insight stores the reason for its level.
+- **Hiring outlook (`analysis/outlook.py`, D10):** five signals score +1 / 0 / -1 (demand share of all local ads,
+  share posted in 7 days, pay premium, senior share, volume). Score ≥ 3 Hard to fill, 1-2 Competitive, ≤ 0
+  Favourable; < 10 postings -> Competitive with Low confidence. The rule picks the rating; the LLM only phrases
+  the one-line reason.
+- **Number validation (`analysis/validation.py`, D21):** every number in LLM wording must appear in the evidence
+  text; otherwise `finalize` uses the code-written sentence.
 
 ## 9. LLM layer (`src/scout/llm.py`)
 
