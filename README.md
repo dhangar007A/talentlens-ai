@@ -4,6 +4,8 @@ A human-in-the-loop **LangGraph** agent that turns a hiring request (e.g. "Data 
 
 Numbers are computed in Python from live [Adzuna](https://developer.adzuna.com/) job ads. The LLM extracts per-posting facts and writes wording; it never invents a statistic.
 
+**Live demo:** [https://talentlens-ai-mssi.onrender.com/](https://talentlens-ai-mssi.onrender.com/)
+
 [Architecture](docs/ARCHITECTURE.md) · [Write-up](docs/WRITEUP.md) · [Decisions](docs/DECISIONS.md) · [Samples](samples/)
 
 ## Graph
@@ -81,7 +83,7 @@ JSON + Markdown (`brief.json` / `brief.md`): summary, insights with confidence +
 
 `Dockerfile` builds the Vite UI into the FastAPI image. Render: Docker runtime, env from `.env.example`, set `DEMO_ACCESS_CODE`, leave `ADZUNA_CACHE` off. Free instances sleep; in-memory checkpoints/preferences reset.
 
-Live demo: _(add Render URL)_ · Demo script: `docs/DEMO_SCRIPT.md`
+Live demo: [https://talentlens-ai-mssi.onrender.com/](https://talentlens-ai-mssi.onrender.com/) · Demo script: `docs/DEMO_SCRIPT.md`
 
 ## Known limitations
 
