@@ -17,6 +17,8 @@ from scout.schemas import (
 )
 from scout.schemas.analysis import BatchResult, MarketBaseline, MarketStats
 from scout.schemas.brief import BriefDraft, BriefEvidence, MarketBrief
+from scout.schemas.plan import PlanReview
+from scout.schemas.preferences import UserPreferences
 
 
 class ScoutInput(TypedDict):
@@ -30,10 +32,12 @@ class ScoutState(TypedDict, total=False):
     assessment: IntakeAssessment | None
     clarifications: Annotated[list[ClarificationQA], operator.add]
     clarify_rounds: int
+    preferences: UserPreferences | None  # remembered from the Store for this user_id
 
     # Planning + fetching
     search_plan: SearchPlan | None
     search_adjustments: Annotated[list[str], operator.add]  # what each broadening changed
+    plan_review: PlanReview | None
     messages: Annotated[list[AnyMessage], add_messages]  # fetch loop only, cleared per attempt
     fetch_attempt: int
     fetch_log: Annotated[list[FetchRecord], operator.add]

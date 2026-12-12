@@ -49,5 +49,11 @@ def fixture_adzuna() -> AdzunaClient:
     return make_adzuna(lambda request: httpx.Response(200, json=data))
 
 
-def make_context(llm: FakeLLM, adzuna: AdzunaClient) -> ScoutContext:
-    return ScoutContext(adzuna=adzuna, llm=llm)
+def make_context(
+    llm: FakeLLM,
+    adzuna: AdzunaClient,
+    *,
+    review_plan: bool = False,
+    user_id: str = "anonymous",
+) -> ScoutContext:
+    return ScoutContext(adzuna=adzuna, llm=llm, review_plan=review_plan, user_id=user_id)

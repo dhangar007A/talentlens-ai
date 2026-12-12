@@ -35,6 +35,15 @@ def main() -> None:
         type=Path,
         help="Folder for brief.json, brief.md, transcript.md (default runs/<thread>)",
     )
+    parser.add_argument(
+        "--review-plan", action="store_true", help="Pause to approve/edit the search plan"
+    )
+    parser.add_argument(
+        "--approve", action="store_true", help="Auto-approve the search plan (with --review-plan)"
+    )
+    parser.add_argument(
+        "--user-id", default="anonymous", help="Store namespace for remembered preferences"
+    )
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
 
@@ -42,12 +51,29 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING)
     get_settings()
 
-    run(args.request, scripted_answers=list(args.answer), save_dir=args.save)
+    run(
+        args.request,
+        scripted_answers=list(args.answer),
+        save_dir=args.save,
+        review_plan=args.review_plan,
+        auto_approve=args.approve,
+        user_id=args.user_id,
+    )
 
 
-def run(request: str, *, scripted_answers: list[str], save_dir: Path | None) -> dict:
-    graph = build_graph(checkpointer=make_checkpointer())
-    context = build_context()
+def run(
+    request: str,
+    *,
+    scripted_answers: list[str],
+    save_dir: Path | None,
+    review_plan: bool = False,
+    auto_approve: bool = False,
+    user_id: str = "anonymous",
+) -> dict:
+    from scout.checkpoint import make_store
+
+    graph = build_graph(checkpointer=make_checkpointer(), store=make_store())
+    context = build_context(review_plan=review_plan, user_id=user_id)
     thread_id = uuid.uuid4().hex[:12]
     config = {"configurable": {"thread_id": thread_id}}
     transcript = [f'# Transcript\n\n- Request: "{request}"\n- Thread: {thread_id}\n']
@@ -66,9 +92,9 @@ def run(request: str, *, scripted_answers: list[str], save_dir: Path | None) -> 
                 transcript.append(f"- {line}")
         if pending is None:
             break
-        answers = ask(pending, scripted_answers)
-        transcript.append(_format_interrupt(pending, answers))
-        graph_input = Command(resume={"answers": answers})
+        resume, note = handle_interrupt(pending, scripted_answers, auto_approve=auto_approve)
+        transcript.append(note)
+        graph_input = Command(resume=resume)
 
     state = graph.get_state(config).values
     markdown = state.get("brief_markdown") or "(no brief produced)"
@@ -83,6 +109,16 @@ def run(request: str, *, scripted_answers: list[str], save_dir: Path | None) -> 
     (out / "transcript.md").write_text("\n".join(transcript), encoding="utf-8")
     print(f"\nSaved brief.md, brief.json and transcript.md to {out}")
     return state
+
+
+def handle_interrupt(
+    payload: dict, scripted_answers: list[str], *, auto_approve: bool
+) -> tuple[dict, str]:
+    if payload.get("type") == "plan_review":
+        resume = ask_plan_review(payload, auto_approve=auto_approve)
+        return resume, _format_plan_review(payload, resume)
+    answers = ask(payload, scripted_answers)
+    return {"answers": answers}, _format_interrupt(payload, answers)
 
 
 def ask(payload: dict, scripted_answers: list[str]) -> dict[str, str]:
@@ -117,6 +153,13 @@ def describe(node: str, update: dict) -> str:
         return f"role='{request.role}', location='{request.location}' ({request.country_code}) -> {status}"
     if node == "clarify":
         return f"answers recorded (round {update.get('clarify_rounds')})"
+    if node == "load_preferences":
+        prefs = update.get("preferences")
+        remembered = [f"{k}={v}" for k, v in (prefs.model_dump() if prefs else {}).items() if v]
+        return "remembered " + ", ".join(remembered) if remembered else "no stored preferences"
+    if node == "review_plan":
+        review = update.get("plan_review")
+        return review.note if review else "plan reviewed"
     if node == "plan_search":
         plan = update["search_plan"]
         return (
@@ -163,6 +206,45 @@ def describe(node: str, update: dict) -> str:
         replaced = [w for w in update.get("warnings", []) if "template sentence" in w]
         return f"brief assembled; {len(replaced)} LLM sentence(s) replaced by templates"
     return "done"
+
+
+def ask_plan_review(payload: dict, *, auto_approve: bool) -> dict:
+    plan = payload.get("plan") or {}
+    print("\nSearch plan ready for review:")
+    print(f"  Titles:   {plan.get('title_variants')}")
+    print(f"  Exclude:  {plan.get('exclude_terms')}")
+    print(f"  Where:    {plan.get('where')} ({plan.get('country_code')})")
+    print(f"  Window:   last {plan.get('max_days_old')} days, target {plan.get('target_postings')}")
+    print(f"  Why:      {plan.get('rationale')}")
+    if auto_approve or not sys.stdin.isatty():
+        print("  > approved\n")
+        return {"action": "approve"}
+    choice = input("  Approve this plan? [Y/edit] ").strip().lower()
+    if choice in ("", "y", "yes", "approve"):
+        return {"action": "approve"}
+    edits: dict = {}
+    titles = input("  Title variants (comma-separated, blank to keep): ").strip()
+    if titles:
+        edits["title_variants"] = titles
+    where = input("  Location (blank to keep): ").strip()
+    if where:
+        edits["where"] = where
+    days = input("  Max days old (blank to keep): ").strip()
+    if days.isdigit():
+        edits["max_days_old"] = int(days)
+    target = input("  Target postings (blank to keep): ").strip()
+    if target.isdigit():
+        edits["target_postings"] = int(target)
+    return {"action": "edit", "plan": edits}
+
+
+def _format_plan_review(payload: dict, resume: dict) -> str:
+    plan = payload.get("plan") or {}
+    action = resume.get("action", "approve")
+    return (
+        f"\n## Plan review\n\n- Proposed: {plan.get('title_variants')} in {plan.get('where')}\n"
+        f"- Decision: {action}\n"
+    )
 
 
 def _format_interrupt(payload: dict, answers: dict[str, str]) -> str:

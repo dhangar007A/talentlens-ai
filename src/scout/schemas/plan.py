@@ -1,5 +1,7 @@
 """Search plan model."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from scout.schemas.request import CountryCode
@@ -19,6 +21,13 @@ class SearchPlan(BaseModel):
     max_days_old: int = Field(description="Only postings newer than this many days (7-90).")
     target_postings: int = Field(description="How many unique postings to aim for (50-250).")
     rationale: str = Field(description="One sentence explaining the choices above.")
+
+
+class PlanReview(BaseModel):
+    """What the user did at the plan-review pause (run notes)."""
+
+    action: Literal["approve", "edit"]
+    note: str = ""
 
 
 class BroadenedSearch(BaseModel):

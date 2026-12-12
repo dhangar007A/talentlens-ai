@@ -15,6 +15,7 @@ from scout.analysis.insights import money
 from scout.analysis.skills import skill_key
 from scout.analysis.validation import allowed_numbers, unsupported_numbers
 from scout.context import ScoutContext, resolve_context
+from scout.graph.nodes.preferences import save_preferences
 from scout.prompts import brief as prompt
 from scout.render.markdown import render_markdown, render_run_notes
 from scout.schemas.brief import (
@@ -63,7 +64,7 @@ def write_brief(state: ScoutState, runtime: Runtime[ScoutContext]) -> dict:
     return {"brief_draft": draft}
 
 
-def finalize(state: ScoutState) -> dict:
+def finalize(state: ScoutState, runtime: Runtime[ScoutContext] | None = None) -> dict:
     request = state["request"]
     plan = state["search_plan"]
     evidence: BriefEvidence = state["evidence"]
@@ -152,6 +153,8 @@ def finalize(state: ScoutState) -> dict:
         run_notes=run_notes,
         sources=sources_for(insights, state),
     )
+    if runtime is not None:
+        save_preferences(state, runtime)
     return {"brief": brief, "brief_markdown": render_markdown(brief), "warnings": new_warnings}
 
 
@@ -240,6 +243,9 @@ def build_run_notes(state: ScoutState, extra_warnings: list[str] | None = None) 
         + (f"; error: {r.error}" if r.error else "")
         for r in state.get("fetch_log", [])
     ]
+    review = state.get("plan_review")
+    if review:
+        searches = [f"Plan review: {review.action} ({review.note})"] + searches
     return RunNotes(
         request=state["raw_request"],
         questions_asked=[

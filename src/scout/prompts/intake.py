@@ -4,6 +4,7 @@ import json
 
 from scout.config import ADZUNA_COUNTRIES
 from scout.schemas import ClarificationQA
+from scout.schemas.preferences import UserPreferences
 
 SYSTEM = f"""You are the intake step of a talent market research agent used by recruitment \
 customer-success managers. You turn a hiring request into structured search parameters and \
@@ -21,7 +22,8 @@ focus on a city. A missing location is NOT clear. A location outside the support
 NOT clear: ask for a location in a supported country.
 
 Seniority, work mode and currency are optional. Never ask about them unless the user raised them \
-ambiguously. Use local currency by default and record it as an assumption.
+ambiguously. Use local currency by default and record it as an assumption. If remembered \
+preferences are provided, apply them when the request does not override them; do not re-ask.
 
 ## Questions
 - Ask 1-3 targeted questions, only about what blocks a good search. Most important first.
@@ -48,7 +50,10 @@ defaults in assumptions. Set country_code to null only if no supported country c
 
 
 def build_user_message(
-    raw_request: str, clarifications: list[ClarificationQA], rounds_remaining: int
+    raw_request: str,
+    clarifications: list[ClarificationQA],
+    rounds_remaining: int,
+    preferences: UserPreferences | None = None,
 ) -> str:
     payload = {
         "request": raw_request,
@@ -57,5 +62,6 @@ def build_user_message(
             for qa in clarifications
         ],
         "rounds_remaining": rounds_remaining,
+        "remembered_preferences": (preferences.model_dump() if preferences else None),
     }
     return json.dumps(payload, indent=2)

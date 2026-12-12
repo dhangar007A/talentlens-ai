@@ -15,16 +15,19 @@ from scout.graph.nodes import (
     fetch_agent,
     finalize,
     intake,
+    load_preferences,
     merge_analysis,
     plan_search,
     prepare_analysis,
     reject_request,
+    review_plan,
     write_brief,
 )
 from scout.graph.routing import (
     fan_out_batches,
     route_after_coverage,
     route_after_intake,
+    route_after_plan,
     route_fetch_loop,
 )
 from scout.state import ScoutInput, ScoutState
@@ -37,11 +40,13 @@ def build_graph(
     g = StateGraph(ScoutState, context_schema=ScoutContext, input_schema=ScoutInput)
 
     # Intake + clarification
+    g.add_node("load_preferences", load_preferences)
     g.add_node("intake", intake)
     g.add_node("clarify", clarify)
     g.add_node("reject_request", reject_request)
     # Planning + fetching
     g.add_node("plan_search", plan_search)
+    g.add_node("review_plan", review_plan)
     g.add_node("fetch_agent", fetch_agent)
     g.add_node("tools", ToolNode([search_jobs]))
     g.add_node("collect_postings", collect_postings)
@@ -53,12 +58,14 @@ def build_graph(
     g.add_node("write_brief", write_brief)
     g.add_node("finalize", finalize)
 
-    g.add_edge(START, "intake")
+    g.add_edge(START, "load_preferences")
+    g.add_edge("load_preferences", "intake")
     g.add_conditional_edges("intake", route_after_intake)
     g.add_edge("clarify", "intake")
     g.add_edge("reject_request", END)
 
-    g.add_edge("plan_search", "fetch_agent")
+    g.add_conditional_edges("plan_search", route_after_plan)
+    g.add_edge("review_plan", "fetch_agent")
     g.add_conditional_edges("fetch_agent", route_fetch_loop)
     g.add_edge("tools", "fetch_agent")
     g.add_conditional_edges("collect_postings", route_after_coverage)

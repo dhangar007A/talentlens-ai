@@ -5,6 +5,8 @@ from scout.graph.nodes.fetch import collect_postings, fetch_agent
 from scout.graph.nodes.intake import intake
 from scout.graph.nodes.outputs import finalize, reject_request, write_brief
 from scout.graph.nodes.plan import plan_search
+from scout.graph.nodes.preferences import load_preferences
+from scout.graph.nodes.review_plan import review_plan
 
 __all__ = [
     "analyse_batch",
@@ -14,9 +16,11 @@ __all__ = [
     "fetch_agent",
     "finalize",
     "intake",
+    "load_preferences",
     "merge_analysis",
     "plan_search",
     "prepare_analysis",
     "reject_request",
+    "review_plan",
     "write_brief",
 ]

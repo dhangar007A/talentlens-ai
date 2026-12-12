@@ -1,5 +1,6 @@
-from scout.schemas.plan import BroadenedSearch, SearchPlan
+from scout.schemas.plan import BroadenedSearch, PlanReview, SearchPlan
 from scout.schemas.posting import FetchRecord, Posting
+from scout.schemas.preferences import UserPreferences
 from scout.schemas.request import (
     ClarificationQA,
     ClarifyingQuestion,
@@ -16,6 +17,8 @@ __all__ = [
     "HiringRequest",
     "IntakeAssessment",
     "IntakeResult",
+    "PlanReview",
     "Posting",
     "SearchPlan",
+    "UserPreferences",
 ]

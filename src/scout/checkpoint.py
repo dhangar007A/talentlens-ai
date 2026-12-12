@@ -3,6 +3,7 @@ told it may restore (LangGraph blocks unregistered types from being deserialized
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.store.memory import InMemoryStore
 
 STATE_MODEL_MODULES = [
     ("scout.schemas.request", "HiringRequest"),
@@ -10,6 +11,8 @@ STATE_MODEL_MODULES = [
     ("scout.schemas.request", "ClarifyingQuestion"),
     ("scout.schemas.request", "ClarificationQA"),
     ("scout.schemas.plan", "SearchPlan"),
+    ("scout.schemas.plan", "PlanReview"),
+    ("scout.schemas.preferences", "UserPreferences"),
     ("scout.schemas.posting", "Posting"),
     ("scout.schemas.posting", "FetchRecord"),
     ("scout.schemas.analysis", "PostingExtraction"),
@@ -43,3 +46,7 @@ def make_serializer() -> JsonPlusSerializer:
 
 def make_checkpointer() -> InMemorySaver:
     return InMemorySaver(serde=make_serializer())
+
+
+def make_store() -> InMemoryStore:
+    return InMemoryStore()

@@ -3,6 +3,7 @@
 from typing import Literal
 
 from langchain_core.messages import AIMessage, ToolMessage
+from langgraph.runtime import Runtime
 from langgraph.types import Send
 
 from scout.config import (
@@ -12,6 +13,7 @@ from scout.config import (
     MAX_TOOL_CALLS_PER_ATTEMPT,
     MIN_POSTINGS,
 )
+from scout.context import ScoutContext, resolve_context
 from scout.state import ScoutState
 
 # Errors where fetching again cannot help.
@@ -32,6 +34,14 @@ def route_after_intake(state: ScoutState) -> Literal["clarify", "plan_search", "
     if request is None or not request.role.strip() or request.country_code is None:
         return "reject_request"
     return "plan_search"
+
+
+def route_after_plan(
+    state: ScoutState, runtime: Runtime[ScoutContext]
+) -> Literal["review_plan", "fetch_agent"]:
+    """Optional HITL: pause for plan approval when the run was started with review_plan=True."""
+    ctx = resolve_context(runtime.context)
+    return "review_plan" if ctx.review_plan else "fetch_agent"
 
 
 def route_fetch_loop(state: ScoutState) -> Literal["tools", "collect_postings"]:

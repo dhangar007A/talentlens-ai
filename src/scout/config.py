@@ -20,6 +20,7 @@ BATCH_SIZE = 50
 RESULTS_PER_PAGE = 50
 MAX_PAGES_PER_CALL = 5
 BASELINE_RESERVE = 1  # requests the fetch loop leaves for prepare_analysis's baseline call
+MAX_RUNS_PER_IP_PER_DAY = 8  # public demo abuse cap (SPEC G2)
 
 # Adzuna country code -> local currency (Adzuna returns salaries in local currency)
 ADZUNA_COUNTRIES: dict[str, str] = {
@@ -58,7 +59,7 @@ class Settings(BaseSettings):
     adzuna_max_requests_per_run: int = 15
     adzuna_timeout_s: float = 20.0
 
-    demo_access_code: str = ""
+    demo_access_code: str = ""  # if set, POST/PUT /api require header X-Demo-Code
 
 
 @lru_cache
