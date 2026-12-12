@@ -15,6 +15,7 @@ from scout.schemas import (
     Posting,
     SearchPlan,
 )
+from scout.schemas.analysis import BatchResult, MarketBaseline, MarketStats
 
 
 class ScoutInput(TypedDict):
@@ -31,10 +32,16 @@ class ScoutState(TypedDict, total=False):
 
     # Planning + fetching
     search_plan: SearchPlan | None
+    search_adjustments: Annotated[list[str], operator.add]  # what each broadening changed
     messages: Annotated[list[AnyMessage], add_messages]  # fetch loop only, cleared per attempt
     fetch_attempt: int
     fetch_log: Annotated[list[FetchRecord], operator.add]
     postings: Annotated[list[Posting], merge_postings]
+    market_baseline: MarketBaseline | None
+
+    # Analysis
+    batch_results: Annotated[list[BatchResult], operator.add]  # fan-in from parallel workers
+    stats: MarketStats | None
 
     # Output
     brief_markdown: str | None

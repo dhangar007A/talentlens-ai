@@ -3,9 +3,19 @@
 from typing import Literal
 
 from langchain_core.messages import AIMessage, ToolMessage
+from langgraph.types import Send
 
-from scout.config import MAX_CLARIFY_ROUNDS, MAX_TOOL_CALLS_PER_ATTEMPT
+from scout.config import (
+    BATCH_SIZE,
+    MAX_CLARIFY_ROUNDS,
+    MAX_FETCH_RETRIES,
+    MAX_TOOL_CALLS_PER_ATTEMPT,
+    MIN_POSTINGS,
+)
 from scout.state import ScoutState
+
+# Errors where fetching again cannot help.
+FATAL_FETCH_ERRORS = ("AdzunaAuthError", "AdzunaBudgetExceeded")
 
 
 def route_after_intake(state: ScoutState) -> Literal["clarify", "plan_search", "reject_request"]:
@@ -32,3 +42,32 @@ def route_fetch_loop(state: ScoutState) -> Literal["tools", "collect_postings"]:
     if isinstance(last, AIMessage) and last.tool_calls and calls_made < MAX_TOOL_CALLS_PER_ATTEMPT:
         return "tools"
     return "collect_postings"
+
+
+def route_after_coverage(state: ScoutState) -> Literal["broaden_search", "prepare_analysis"]:
+    """Decision #2: enough postings? If not, broaden and fetch again (at most MAX_FETCH_RETRIES)."""
+    if len(state.get("postings", [])) >= MIN_POSTINGS:
+        return "prepare_analysis"
+    if state.get("fetch_attempt", 0) >= MAX_FETCH_RETRIES:
+        return "prepare_analysis"
+    if any((r.error or "").startswith(FATAL_FETCH_ERRORS) for r in state.get("fetch_log", [])):
+        return "prepare_analysis"
+    return "broaden_search"
+
+
+def fan_out_batches(state: ScoutState) -> list[Send] | Literal["merge_analysis"]:
+    """Split postings into batches and analyse them in parallel (one Send per batch)."""
+    postings = state.get("postings", [])
+    if not postings:
+        return "merge_analysis"
+    return [
+        Send(
+            "analyse_batch",
+            {
+                "batch": postings[i : i + BATCH_SIZE],
+                "batch_index": i // BATCH_SIZE,
+                "request": state["request"],
+            },
+        )
+        for i in range(0, len(postings), BATCH_SIZE)
+    ]

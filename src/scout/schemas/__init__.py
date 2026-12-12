@@ -1,4 +1,4 @@
-from scout.schemas.plan import SearchPlan
+from scout.schemas.plan import BroadenedSearch, SearchPlan
 from scout.schemas.posting import FetchRecord, Posting
 from scout.schemas.request import (
     ClarificationQA,
@@ -9,6 +9,7 @@ from scout.schemas.request import (
 )
 
 __all__ = [
+    "BroadenedSearch",
     "ClarificationQA",
     "ClarifyingQuestion",
     "FetchRecord",

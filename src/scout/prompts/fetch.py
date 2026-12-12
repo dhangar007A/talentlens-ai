@@ -22,10 +22,23 @@ When finished, reply with one short sentence summarising what you collected. Do 
 the postings."""
 
 
-def build_user_message(plan: SearchPlan, attempt: int, postings_so_far: int) -> str:
+def build_user_message(
+    plan: SearchPlan, attempt: int, postings_so_far: int, adjustments: list[str]
+) -> str:
     payload = {
         "search_plan": plan.model_dump(exclude={"rationale"}),
         "fetch_attempt": attempt,
         "unique_postings_already_collected": postings_so_far,
     }
-    return "Collect postings for this plan:\n" + json.dumps(payload, indent=2)
+    message = "Collect postings for this plan:\n" + json.dumps(payload, indent=2)
+    if attempt > 0:
+        message += (
+            "\n\nThis is a retry because earlier searches found too few relevant postings. "
+            f"The plan was broadened: {adjustments[-1] if adjustments else 'see plan'}. "
+            "Search the title variants in the broadened plan (an empty 'where' means the whole "
+            "country). Earlier results are kept. If title-only searches for a variant returned 0 "
+            "total ads before, it is unlikely to appear now: prefer new variants, and try the "
+            "primary title once with title_only=false to catch postings that describe the role "
+            "under a broader title."
+        )
+    return message

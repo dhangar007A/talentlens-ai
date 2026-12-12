@@ -1,28 +1,47 @@
-"""Output nodes. Phase 1: a count-only stub brief; replaced by the structured brief in Phase 3."""
-
-from collections import Counter
+"""Output nodes. write_brief is a stats-only draft until the structured brief lands in Phase 3."""
 
 from scout.state import ScoutState
 
 
 def write_brief(state: ScoutState) -> dict:
     request = state["request"]
-    postings = state.get("postings", [])
     plan = state["search_plan"]
-    lines = [
-        f"# Talent market brief (draft): {request.role}, {request.location}",
-        "",
-        f"- Unique relevant postings: **{len(postings)}** (target {plan.target_postings}, "
-        f"last {plan.max_days_old} days)",
-        f"- Title variants searched: {', '.join(plan.title_variants)}",
-    ]
-    totals = [r.total_count for r in state.get("fetch_log", []) if r.total_count is not None]
-    if totals:
-        lines.append(f"- Largest Adzuna total for one query: {max(totals)}")
-    companies = Counter(p.company for p in postings if p.company)
-    if companies:
-        top = ", ".join(f"{c} ({n})" for c, n in companies.most_common(5))
-        lines.append(f"- Top employers: {top}")
+    stats = state.get("stats")
+    lines = [f"# Talent market brief (draft): {request.role}, {plan.where or 'nationwide'}", ""]
+    if stats is None:
+        lines.append("No statistics were computed.")
+    else:
+        d, s, k, g = stats.demand, stats.salary, stats.skills, stats.signals
+        lines += [
+            "## Demand",
+            f"- Relevant postings: **{d.relevant_postings}** in the last {d.date_window_days} days "
+            f"({d.excluded_irrelevant} fetched postings judged irrelevant)",
+            f"- Adzuna total matching ads: {d.adzuna_total_ads}",
+            f"- Posted in last 7 days: {d.posted_last_7d} ({d.share_last_7d:.0%}); median age "
+            f"{d.median_age_days} days",
+            f"- Employers: {d.unique_employers}; top 5 hold {d.top5_employer_share:.0%}: "
+            + ", ".join(f"{e.name} ({e.count})" for e in d.top_employers),
+            "- Seniority mix: " + ", ".join(f"{m.name} {m.share:.0%}" for m in d.seniority_mix),
+            "",
+            "## Compensation",
+            f"- Disclosed salaries: {s.disclosed}/{s.postings} ({s.disclosure_share:.0%}); "
+            f"{s.predicted_excluded} Adzuna-estimated salaries excluded",
+        ]
+        if s.median is not None:
+            lines.append(
+                f"- Median {s.median:,.0f} {s.currency} ({s.period}); middle 50%: "
+                f"{s.p25:,.0f} - {s.p75:,.0f}; based on {s.used} salaries"
+            )
+        else:
+            lines.append(f"- Too few disclosed salaries for a band ({s.used})")
+        lines += [*(f"- {c}" for c in s.conversions), "", "## Skills"]
+        lines += [f"- {sk.name}: {sk.count} postings ({sk.share:.0%})" for sk in k.top_skills[:10]]
+        lines += [
+            "",
+            "## Outlook signals",
+            f"- Demand share of local job market: {g.demand_share}; pay premium vs local mean: "
+            f"{g.pay_premium}; senior share: {g.senior_share}",
+        ]
     lines += ["", "## Run notes", *_run_notes(state)]
     return {"brief_markdown": "\n".join(lines)}
 
@@ -55,11 +74,15 @@ def _run_notes(state: ScoutState) -> list[str]:
     assessment = state.get("assessment")
     if assessment:
         notes += [f"- Assumption: {a}" for a in assessment.assumptions]
+    notes += [f"- {a}" for a in state.get("search_adjustments", [])]
     for record in state.get("fetch_log", []):
         notes.append(
-            f"- Search '{record.query}' (attempt {record.attempt}): {record.relevant}/{record.results} "
-            f"relevant, Adzuna total {record.total_count}"
+            f"- Search '{record.query}' in '{record.where or 'nationwide'}' (attempt {record.attempt}): "
+            f"{record.relevant}/{record.results} relevant, Adzuna total {record.total_count}"
             + (f", error: {record.error}" if record.error else "")
         )
+    stats = state.get("stats")
+    if stats:
+        notes += [f"- Data note: {n}" for n in stats.data_notes]
     notes += [f"- Warning: {w}" for w in state.get("warnings", [])]
     return notes

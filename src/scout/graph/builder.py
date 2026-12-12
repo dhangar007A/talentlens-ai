@@ -8,15 +8,24 @@ from langgraph.store.base import BaseStore
 
 from scout.context import ScoutContext
 from scout.graph.nodes import (
+    analyse_batch,
+    broaden_search,
     clarify,
     collect_postings,
     fetch_agent,
     intake,
+    merge_analysis,
     plan_search,
+    prepare_analysis,
     reject_request,
     write_brief,
 )
-from scout.graph.routing import route_after_intake, route_fetch_loop
+from scout.graph.routing import (
+    fan_out_batches,
+    route_after_coverage,
+    route_after_intake,
+    route_fetch_loop,
+)
 from scout.state import ScoutInput, ScoutState
 from scout.tools.jobs_tool import search_jobs
 
@@ -26,23 +35,38 @@ def build_graph(
 ) -> CompiledStateGraph:
     g = StateGraph(ScoutState, context_schema=ScoutContext, input_schema=ScoutInput)
 
+    # Intake + clarification
     g.add_node("intake", intake)
     g.add_node("clarify", clarify)
     g.add_node("reject_request", reject_request)
+    # Planning + fetching
     g.add_node("plan_search", plan_search)
     g.add_node("fetch_agent", fetch_agent)
     g.add_node("tools", ToolNode([search_jobs]))
     g.add_node("collect_postings", collect_postings)
+    g.add_node("broaden_search", broaden_search)
+    # Analysis + output
+    g.add_node("prepare_analysis", prepare_analysis)
+    g.add_node("analyse_batch", analyse_batch)
+    g.add_node("merge_analysis", merge_analysis)
     g.add_node("write_brief", write_brief)
 
     g.add_edge(START, "intake")
     g.add_conditional_edges("intake", route_after_intake)
     g.add_edge("clarify", "intake")
+    g.add_edge("reject_request", END)
+
     g.add_edge("plan_search", "fetch_agent")
     g.add_conditional_edges("fetch_agent", route_fetch_loop)
     g.add_edge("tools", "fetch_agent")
-    g.add_edge("collect_postings", "write_brief")
+    g.add_conditional_edges("collect_postings", route_after_coverage)
+    g.add_edge("broaden_search", "fetch_agent")
+
+    g.add_conditional_edges(
+        "prepare_analysis", fan_out_batches, ["analyse_batch", "merge_analysis"]
+    )
+    g.add_edge("analyse_batch", "merge_analysis")
+    g.add_edge("merge_analysis", "write_brief")
     g.add_edge("write_brief", END)
-    g.add_edge("reject_request", END)
 
     return g.compile(checkpointer=checkpointer, store=store, name="talent_market_scout")

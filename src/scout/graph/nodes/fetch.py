@@ -36,7 +36,10 @@ def fetch_agent(state: ScoutState, runtime: Runtime[ScoutContext]) -> dict:
         new_messages.append(
             HumanMessage(
                 prompt.build_user_message(
-                    plan, state.get("fetch_attempt", 0), len(state.get("postings", []))
+                    plan,
+                    state.get("fetch_attempt", 0),
+                    len(state.get("postings", [])),
+                    state.get("search_adjustments", []),
                 )
             )
         )

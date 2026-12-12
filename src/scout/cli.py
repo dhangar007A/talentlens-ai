@@ -127,7 +127,28 @@ def describe(node: str, update: dict) -> str:
             str(m.content) for m in update.get("messages", []) if isinstance(m, ToolMessage)
         )
     if node == "collect_postings":
-        return f"{len(update.get('postings', []))} relevant postings collected this attempt"
+        return f"{len(update.get('postings', []))} title-matched postings returned (deduplicated into state)"
+    if node == "broaden_search":
+        return (update.get("search_adjustments") or ["broadened"])[-1]
+    if node == "prepare_analysis":
+        baseline = update.get("market_baseline")
+        total = baseline.total_count if baseline else "unavailable"
+        return f"baseline all-jobs ads in location: {total}"
+    if node == "analyse_batch":
+        result = update["batch_results"][0]
+        if result.error:
+            return f"batch {result.batch_index} failed ({result.error})"
+        relevant = sum(e.is_relevant for e in result.extractions)
+        return (
+            f"batch {result.batch_index}: {len(result.extractions)}/{len(result.posting_ids)} "
+            f"extracted, {relevant} relevant"
+        )
+    if node == "merge_analysis":
+        stats = update["stats"]
+        return (
+            f"{stats.demand.relevant_postings} relevant postings, "
+            f"{stats.salary.disclosed} disclosed salaries, {stats.skills.distinct_skills} skills"
+        )
     return "done"
 
 

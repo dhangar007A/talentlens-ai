@@ -12,6 +12,15 @@ STATE_MODEL_MODULES = [
     ("scout.schemas.plan", "SearchPlan"),
     ("scout.schemas.posting", "Posting"),
     ("scout.schemas.posting", "FetchRecord"),
+    ("scout.schemas.analysis", "PostingExtraction"),
+    ("scout.schemas.analysis", "BatchResult"),
+    ("scout.schemas.analysis", "CountShare"),
+    ("scout.schemas.analysis", "MarketBaseline"),
+    ("scout.schemas.analysis", "DemandStats"),
+    ("scout.schemas.analysis", "SalaryStats"),
+    ("scout.schemas.analysis", "SkillStats"),
+    ("scout.schemas.analysis", "OutlookSignals"),
+    ("scout.schemas.analysis", "MarketStats"),
 ]
 
 
