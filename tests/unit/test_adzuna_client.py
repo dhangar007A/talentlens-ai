@@ -77,6 +77,30 @@ def test_budget_blocks_extra_requests():
         client.search("us", what="y")
 
 
+def test_identical_requests_in_a_run_are_served_once():
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(200, json={"count": 1, "results": []})
+
+    client = make_adzuna(handler)
+    client.search("us", what="x")
+    client.search("us", what="x")
+    assert calls["n"] == 1 and client.requests_made == 1
+
+
+def test_reserve_keeps_requests_back():
+    client = make_adzuna(
+        lambda r: httpx.Response(200, json={"count": 0, "results": []}), max_requests=2
+    )
+    client.search("us", what="a", reserve=1)
+    with pytest.raises(AdzunaBudgetExceeded):
+        client.search("us", what="b", reserve=1)
+    client.search("us", what="baseline")  # the reserved request
+    assert client.requests_left == 0
+
+
 def test_cache_hit_does_not_spend_budget(tmp_path):
     client = make_adzuna(
         lambda r: httpx.Response(200, json={"count": 3, "results": []}),

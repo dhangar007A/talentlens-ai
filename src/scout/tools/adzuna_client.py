@@ -97,6 +97,7 @@ class AdzunaClient:
         self._limiter = _RateLimiter()
         self._budget_lock = threading.Lock()
         self._retry_wait_s = retry_wait_s
+        self._memo: dict[str, dict] = {}  # identical requests within one run are served once
 
     @property
     def requests_left(self) -> int:
@@ -114,7 +115,9 @@ class AdzunaClient:
         page: int = 1,
         results_per_page: int = 50,
         sort_by: str = "date",
+        reserve: int = 0,
     ) -> SearchPage:
+        """Search one page. `reserve` keeps that many budget requests back for later calls."""
         params: dict[str, Any] = {
             "what": what,
             "title_only": title_only,
@@ -126,24 +129,28 @@ class AdzunaClient:
         }
         params = {k: v for k, v in params.items() if v not in (None, "")}
         query_label = title_only or what or ""
-        data = self._get_json(country, page, params)
+        data = self._get_json(country, page, params, reserve)
         return SearchPage(
             postings=[_to_posting(r, query_label) for r in data.get("results", [])],
             total_count=int(data.get("count") or 0),
             mean_salary=data.get("mean"),
         )
 
-    def _get_json(self, country: str, page: int, params: dict[str, Any]) -> dict:
-        cache_path = self._cache_path(country, page, params)
+    def _get_json(self, country: str, page: int, params: dict[str, Any], reserve: int) -> dict:
+        key = self._key(country, page, params)
+        if key in self._memo:
+            return self._memo[key]
+        cache_path = self.cache_dir / f"{key}.json" if self.cache_dir else None
         if cache_path and cache_path.exists():
             return json.loads(cache_path.read_text(encoding="utf-8"))
 
         with self._budget_lock:
-            if self.requests_made >= self.max_requests:
+            if self.requests_made >= self.max_requests - reserve:
                 raise AdzunaBudgetExceeded(f"request budget of {self.max_requests} used up")
             self.requests_made += 1
 
         data = self._request_with_retry(country, page, params)
+        self._memo[key] = data
         if cache_path:
             cache_path.parent.mkdir(parents=True, exist_ok=True)
             cache_path.write_text(json.dumps(data), encoding="utf-8")
@@ -186,11 +193,10 @@ class AdzunaClient:
         # Adzuna echoes app_id in redirect_url (utm_source); keep credentials out of state and logs.
         return text.replace(self._app_id, "REDACTED").replace(self._app_key, "REDACTED")
 
-    def _cache_path(self, country: str, page: int, params: dict[str, Any]) -> Path | None:
-        if self.cache_dir is None:
-            return None
-        key = json.dumps({"country": country, "page": page, **params}, sort_keys=True)
-        return self.cache_dir / f"{hashlib.sha256(key.encode()).hexdigest()[:16]}.json"
+    @staticmethod
+    def _key(country: str, page: int, params: dict[str, Any]) -> str:
+        raw = json.dumps({"country": country, "page": page, **params}, sort_keys=True)
+        return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
 def _to_posting(raw: dict, query: str) -> Posting:

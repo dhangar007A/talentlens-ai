@@ -16,9 +16,10 @@ MIN_POSTINGS = 25
 MAX_TOOL_CALLS_PER_ATTEMPT = 6
 BATCH_SIZE = 50
 
-# Adzuna paging
+# Adzuna paging and budget
 RESULTS_PER_PAGE = 50
 MAX_PAGES_PER_CALL = 5
+BASELINE_RESERVE = 1  # requests the fetch loop leaves for prepare_analysis's baseline call
 
 # Adzuna country code -> local currency (Adzuna returns salaries in local currency)
 ADZUNA_COUNTRIES: dict[str, str] = {
@@ -54,7 +55,7 @@ class Settings(BaseSettings):
     adzuna_app_id: str
     adzuna_app_key: SecretStr
     adzuna_cache: bool = True
-    adzuna_max_requests_per_run: int = 12
+    adzuna_max_requests_per_run: int = 15
     adzuna_timeout_s: float = 20.0
 
     demo_access_code: str = ""

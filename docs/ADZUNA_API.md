@@ -13,7 +13,8 @@ Keys go in `.env` as `ADZUNA_APP_ID` / `ADZUNA_APP_KEY`.
 Free tier is roughly **25 requests/minute, 250/day, 1,000/week, 2,500/month**. That is tight, so:
 - client-side throttle (token bucket, ~20 req/min)
 - on-disk response cache in dev (`ADZUNA_CACHE=1`, `.cache/adzuna/`, keyed by a hash of the params)
-- a per-run request budget (`ADZUNA_MAX_REQUESTS_PER_RUN`, default 12)
+- a per-run request budget (`ADZUNA_MAX_REQUESTS_PER_RUN`, default 15). The fetch loop keeps one request back
+  for the baseline call, and identical requests within a run are served from memory.
 
 ## Supported countries (path segment, lowercase)
 

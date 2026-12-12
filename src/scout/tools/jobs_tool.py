@@ -5,8 +5,8 @@ from typing import Any
 from langchain_core.tools import tool
 from langgraph.prebuilt import ToolRuntime
 
-from scout.analysis.dedupe import title_matches
-from scout.config import MAX_PAGES_PER_CALL, RESULTS_PER_PAGE
+from scout.analysis.dedupe import head_noun_matches, title_matches
+from scout.config import BASELINE_RESERVE, MAX_PAGES_PER_CALL, RESULTS_PER_PAGE
 from scout.context import resolve_context
 from scout.schemas import FetchRecord, Posting, SearchPlan
 from scout.tools.adzuna_client import AdzunaError
@@ -48,10 +48,11 @@ def search_jobs(
                 title_only=query if title_only else None,
                 what=None if title_only else query,
                 what_exclude=" ".join(plan.exclude_terms) or None,
-                where=plan.where,
+                where=plan.where or None,  # empty = whole country
                 max_days_old=plan.max_days_old,
                 page=page,
                 results_per_page=RESULTS_PER_PAGE,
+                reserve=BASELINE_RESERVE,
             )
         except AdzunaError as e:
             record.error = f"{type(e).__name__}: {e}"
@@ -63,7 +64,14 @@ def search_jobs(
         if len(result.postings) < RESULTS_PER_PAGE:
             break  # last page
 
-    relevant = [p for p in fetched if title_matches(p.title, [query, *plan.title_variants])]
+    # Title-only searches must match a full variant; description searches (a broadening step)
+    # only need the head noun in the title, and the LLM relevance check filters further.
+    relevant = [
+        p
+        for p in fetched
+        if title_matches(p.title, [query, *plan.title_variants])
+        or (not title_only and head_noun_matches(p.title, query))
+    ]
     record.results = len(fetched)
     record.relevant = len(relevant)
 
